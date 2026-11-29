@@ -23,6 +23,7 @@ export interface RegisteredMachineData {
   persistentEntity?: boolean;
   maxStorage?: number;
   uiElements?: Record<string, UiElementDefinition>;
+  updateInterval?: number;
   // script events
   updateUiEvent?: string;
   receiveHandlerEvent?: string;

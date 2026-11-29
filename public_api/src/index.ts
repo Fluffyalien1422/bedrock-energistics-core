@@ -22,6 +22,8 @@ export * from "./misc.js";
 export * from "./network_utils.js";
 export * from "./network.js";
 export * from "./registration_open.js";
+export * from "./standalone_ui_registry_types.js";
+export * from "./standalone_ui_registry.js";
 export * from "./standard_storage_types.js";
 export * from "./storage_type_registry_types.js";
 export * from "./storage_type_registry.js";

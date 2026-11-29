@@ -1,7 +1,7 @@
 {
   "namespace": "fluffyalien_energisticscore:common_v2",
   "_doc": {
-    "summary": "A collection of common UI utilities to be used by machine UIs."
+    "summary": "A collection of common UI utilities to be used by machine UIs and standalone UIs."
   },
 
   "screen_template": {
@@ -521,6 +521,156 @@
             {
               "binding_name": "#show_persistent_bundle_hover_text",
               "binding_name_override": "#visible"
+            }
+          ]
+        }
+      }
+    ]
+  },
+
+  "container_slot_button@fluffyalien_energisticscore:common_v2.container_slot_custom": {
+    "_doc": {
+      "summary": "A container slot with no background, for a button element.",
+      "remarks": "Every way of clicking the slot, including right-click, shift-click and controller input, takes the whole button item onto the cursor, which is how Bedrock Energistics Core detects a press. Use this rather than 'container_slot_nobg' for buttons, since that slot's other inputs can take half a stack, gather matching items from elsewhere, or do nothing when the player's inventory is full.",
+      "props": {
+        "$index": "The index of the item in the 'container_items' collection. Defaults to 0."
+      }
+    },
+
+    "$container_item_ref": "fluffyalien_energisticscore:common_v2.container_item_button"
+  },
+
+  "container_item_button@fluffyalien_energisticscore:common_v2.container_item_nobg": {
+    "_doc": {
+      "summary": "A container item with no background whose every click takes the whole item. Used as the item ref for 'container_slot_button'.",
+      "remarks": "This is a building block for 'container_slot_button'. You only need it directly when composing a custom container slot."
+    },
+
+    "$button_ref": "fluffyalien_energisticscore:common_v2.container_item_button_take_all"
+  },
+
+  "container_item_button_take_all@fluffyalien_energisticscore:common_v2.container_item_button_nobg": {
+    "_doc": {
+      "summary": "A container item button with no background whose every click takes the whole item. Used by 'container_item_button'.",
+      "remarks": "Every select, secondary select and auto place input is redirected to 'button.container_take_all_place_all'. Dropping and double-clicking are redirected to 'button.container_slot_hovered', so they do nothing."
+    },
+
+    "button_mappings": [
+      {
+        "from_button_id": "button.menu_select",
+        "to_button_id": "button.container_take_all_place_all",
+        "mapping_type": "pressed"
+      },
+      {
+        "from_button_id": "button.menu_ok",
+        "to_button_id": "button.container_take_all_place_all",
+        "mapping_type": "pressed"
+      },
+      {
+        "from_button_id": "button.controller_back",
+        "to_button_id": "button.container_take_all_place_all",
+        "mapping_type": "pressed",
+        "ignored": "(not $is_ps4)"
+      },
+      {
+        "from_button_id": "button.menu_secondary_select",
+        "to_button_id": "button.container_take_all_place_all",
+        "mapping_type": "pressed"
+      },
+      {
+        "from_button_id": "button.controller_select",
+        "to_button_id": "button.container_take_all_place_all",
+        "mapping_type": "pressed"
+      },
+      {
+        "from_button_id": "button.menu_auto_place",
+        "to_button_id": "button.container_take_all_place_all",
+        "mapping_type": "pressed"
+      },
+      {
+        "from_button_id": "button.controller_secondary_select",
+        "to_button_id": "button.container_take_all_place_all",
+        "mapping_type": "pressed"
+      },
+      {
+        "from_button_id": "button.menu_inventory_drop",
+        "to_button_id": "button.container_slot_hovered",
+        "mapping_type": "pressed"
+      },
+      {
+        "from_button_id": "button.menu_inventory_drop_all",
+        "to_button_id": "button.container_slot_hovered",
+        "mapping_type": "pressed"
+      },
+      {
+        "from_button_id": "button.menu_select",
+        "to_button_id": "button.container_slot_hovered",
+        "mapping_type": "double_pressed"
+      },
+      {
+        "from_button_id": "button.menu_ok",
+        "to_button_id": "button.container_slot_hovered",
+        "mapping_type": "double_pressed"
+      },
+      {
+        "to_button_id": "button.shape_drawing",
+        "mapping_type": "pressed"
+      },
+      {
+        "to_button_id": "button.container_slot_hovered",
+        "mapping_type": "pressed"
+      }
+    ]
+  },
+
+  "slot_text": {
+    "_doc": {
+      "summary": "A label showing the hover text (name and lore) of the item in a container slot, without drawing the slot itself.",
+      "remarks": "Use this to show text from a button element: set the button's 'name' and 'lore' in 'updateUi', and draw this label at the button's index instead of a slot. The label is as wide as its parent and as tall as its text, which wraps, so the parent needs a width that doesn't depend on its children: a parent sized '100%c' wide makes the sizes circular, which crashes the game. Custom item names display in italics, so start the name with '§r'. An item without the 'fluffyalien_energisticscore:ui_item' tag ends with a blank line, its UI item marker, so carry text with UI items. To show text longer than one name tag (255 characters), split it across several buttons and stack their labels in a 'stack_panel'.",
+      "props": {
+        "$index": "The index of the item in the 'container_items' collection. Defaults to 0.",
+        "$slot_text_color": "The text color. Defaults to white, [1.0, 1.0, 1.0].",
+        "$slot_text_font_scale_factor": "The font scale factor. Defaults to 1.0.",
+        "$slot_text_alignment": "The text alignment: 'left', 'center' or 'right'. Defaults to 'left'.",
+        "$slot_text_shadow": "Whether the text has a shadow. Defaults to false."
+      }
+    },
+
+    "type": "stack_panel",
+
+    "$index|default": 0,
+    "$slot_text_color|default": [1.0, 1.0, 1.0],
+    "$slot_text_font_scale_factor|default": 1.0,
+    "$slot_text_alignment|default": "left",
+    "$slot_text_shadow|default": false,
+
+    "size": ["100%", "100%c"],
+    "anchor_from": "top_left",
+    "anchor_to": "top_left",
+
+    "collection_name": "container_items",
+
+    "controls": [
+      {
+        "label": {
+          "type": "label",
+          "collection_index": "$index",
+          "size": ["100%", "default"],
+          "color": "$slot_text_color",
+          "font_scale_factor": "$slot_text_font_scale_factor",
+          "text_alignment": "$slot_text_alignment",
+          "shadow": "$slot_text_shadow",
+          "localize": false,
+          "text": "#hover_text",
+          "bindings": [
+            {
+              "binding_type": "collection_details",
+              "binding_collection_name": "container_items"
+            },
+            {
+              "binding_name": "#hover_text",
+              "binding_type": "collection",
+              "binding_collection_name": "container_items"
             }
           ]
         }

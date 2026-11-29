@@ -397,12 +397,28 @@ export function addMachineSlotItem(
 }
 
 /**
+ * The item tag that marks UI items.
+ */
+export const UI_ITEM_TAG = "fluffyalien_energisticscore:ui_item";
+
+/**
+ * The last lore line of a copy of a real item shown in a UI, such as a button
+ * showing `minecraft:diamond`. It is only formatting codes, so it shows as a
+ * blank line, and it makes {@link isUiItem} treat the copy as a UI item.
+ */
+export const UI_ITEM_COPY_LORE_MARKER = "§b§e§c§r";
+
+/**
  * Whether an item is one of the add-on's UI filler items (storage-bar segments,
- * buttons, empty-slot placeholders, etc.). These are tagged so they can be told
- * apart from real items a player places into a machine slot.
+ * buttons, empty-slot placeholders, etc.), or a copy of a real item shown in a
+ * UI. These are marked so they can be told apart from real items a player
+ * places into a machine slot, and swept up if they escape a UI.
  */
 export function isUiItem(item: ItemStack): boolean {
-  return item.hasTag("fluffyalien_energisticscore:ui_item");
+  return (
+    item.hasTag(UI_ITEM_TAG) ||
+    item.getLore().at(-1) === UI_ITEM_COPY_LORE_MARKER
+  );
 }
 
 /**

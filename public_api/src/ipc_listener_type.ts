@@ -9,6 +9,8 @@ export enum IpcListenerType {
   MachineOnStorageSetEvent,
   ItemMachineGetIoHandler,
   ItemMachineOnStorageSetEvent,
+  StandaloneUiUpdateUiHandler,
+  StandaloneUiOnButtonPressedEvent,
 }
 
 /**

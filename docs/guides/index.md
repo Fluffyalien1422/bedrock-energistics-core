@@ -10,6 +10,7 @@ children:
   - ./machine-ui.md
   - ./network-links.md
   - ./persistent-entities.md
+  - ./standalone-ui.md
   - ./storage-type-containers.md
   - ./storage-types.md
   - ./using-the-api.md
@@ -31,6 +32,7 @@ New here? Start with [Getting Started](getting-started.md), then [Using the API]
 - [Machine UI](machine-ui.md)
 - [Network Links](network-links.md)
 - [Persistent Entities](persistent-entities.md)
+- [Standalone UIs](standalone-ui.md)
 - [Storage Type Containers](storage-type-containers.md)
 - [Storage Types](storage-types.md)
 - [Using the API](using-the-api.md)

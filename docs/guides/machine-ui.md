@@ -112,7 +112,7 @@ See {@link UiElementDefinition} for every element type and the options each one 
 
 ## Updating Elements
 
-While a player has a machine's UI open, its elements are redrawn every few ticks. To make an element reflect the machine's state, give your machine definition an `updateUi` handler. It is called on each redraw and returns the state of the machine's storage bars, progress indicators, and buttons, keyed by element ID.
+While a player has a machine's UI open, its elements are redrawn every `description.updateInterval` ticks (4 by default), and straight after a button is pressed. To make an element reflect the machine's state, give your machine definition an `updateUi` handler. It is called on each redraw and returns the state of the machine's storage bars, progress indicators, and buttons, keyed by element ID.
 
 ```js
 handlers: {
@@ -176,7 +176,7 @@ If a slot has to accept any item at all, use a persistent entity and access its 
 
 ## Buttons
 
-A button is one slot holding an item the player can "press". A container has no click event, so a press is inferred from the player picking the item up: the item is put straight back, and the machine's `onButtonPressed` event is called with the element ID and the ID of the player who pressed it.
+A button is one slot holding an item the player can "press". A container has no click event, so a press is inferred from the player changing the slot, usually by picking the item up. Buttons are checked every tick. On a press the item is put straight back, the machine's `onButtonPressed` event is called with the element ID and the ID of the player who pressed it, and the UI is redrawn straight away. Since `updateUi` can then run before `onButtonPressed` finishes, make any change the UI should show before the event's first `await`.
 
 ```js
 events: {
@@ -188,4 +188,15 @@ events: {
 },
 ```
 
-Since a button has to be picked up to be pressed, draw it with a slot the player can interact with, such as `container_slot_nobg`, not a `noclick` variant.
+Since a button has to be picked up to be pressed, draw it with `container_slot_button`. Every way of clicking that slot takes the whole item, so a right-click, a shift-click with a full inventory and a controller press all count. `container_slot_nobg` works for a mouse's left-click too, but its other inputs can take half a stack or do nothing.
+
+### Button Contents
+
+Besides `itemId` and `name`, a button's update options can set:
+
+- `lore`: lines shown under the name in the hover text. Lines can be `RawMessage`s, so they can be translated.
+- `amount`: the item's stack size.
+
+A button can also show an item without the `fluffyalien_energisticscore:ui_item` tag, such as `minecraft:diamond`. It is shown as a copy the player can't keep: the copy gets a blank, marked last lore line, and Bedrock Energistics Core removes it if it ever leaves the container.
+
+Drawn with `container_slot_nobg_noclick`, a button becomes an icon the player can't click. The `slot_text` element shows a button's name and lore as a label, so a button can also carry text. See {@link UiButtonElementUpdateOptions} and [Standalone UIs](standalone-ui.md).

@@ -24,6 +24,10 @@ import { BecIpcListener } from "./bec_ipc_listener.js";
 import { IpcListenerType, makeIpcListenerName } from "./ipc_listener_type.js";
 import { MachineUiElements } from "./machine_ui_elements.js";
 import { MachineNetwork } from "./network.js";
+import {
+  DEFAULT_UI_UPDATE_INTERVAL,
+  validateUiUpdateInterval,
+} from "./ui_internal.js";
 
 /**
  * value should be `undefined` if the machine does not exist
@@ -92,6 +96,14 @@ export class RegisteredMachine {
    */
   get maxStorage(): number {
     return this.data.maxStorage ?? 6400;
+  }
+
+  /**
+   * @returns How often this machine's UI is redrawn while it is open, in ticks.
+   * @beta
+   */
+  get updateInterval(): number {
+    return this.data.updateInterval ?? DEFAULT_UI_UPDATE_INTERVAL;
   }
 
   /**
@@ -190,6 +202,7 @@ export class RegisteredMachine {
  * Registers a machine. This function should be called in the `worldLoad` after event.
  * @beta
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidState} if registration has been closed, or if this package has not been initialized (see {@link init}).
+ * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidArgument} if `updateInterval` isn't a positive integer.
  */
 export function registerMachine(definition: MachineDefinition): void {
   if (!isRegistrationOpen()) {
@@ -198,6 +211,11 @@ export function registerMachine(definition: MachineDefinition): void {
       `Attempted to register machine '${definition.description.id}' after registration was closed.`,
     );
   }
+
+  validateUiUpdateInterval(
+    definition.description.updateInterval,
+    `machine '${definition.description.id}'`,
+  );
 
   // Fail before any listener is registered or the machine is recorded locally,
   // rather than partway through, if the library hasn't been initialized.
@@ -314,6 +332,7 @@ export function registerMachine(definition: MachineDefinition): void {
     persistentEntity: definition.description.persistentEntity,
     maxStorage: definition.description.maxStorage,
     uiElements: definition.description.ui?.elements,
+    updateInterval: definition.description.updateInterval,
     // events
     updateUiEvent,
     receiveHandlerEvent,

@@ -2,7 +2,7 @@ import { UiElementDefinition } from "./machine_registry_types.js";
 import { deepFreezeCopy } from "./misc_internal.js";
 
 /**
- * Represents the UI elements of a machine.
+ * Represents the UI elements of a machine or a standalone UI.
  * @beta
  */
 export class MachineUiElements implements Iterable<

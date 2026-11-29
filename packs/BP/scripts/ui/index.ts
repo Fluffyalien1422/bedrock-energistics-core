@@ -1,32 +1,45 @@
 /**
- * A machine's UI is the container of its backing entity (see machine.ts). Each
- * UI element (storage bar, item slot, progress indicator, button) occupies one
- * or more container slots and is (re)rendered from the machine's current state
- * on every UI update. Filler slots hold tagged "UI items" so real items placed
- * by the player can be told apart and removed.
+ * A UI is the container of its backing entity: a machine's entity (see
+ * machine.ts), or the entity of a standalone UI that a dependent add-on spawns.
+ * Each UI element (storage bar, item slot, progress indicator, button) occupies
+ * one or more container slots and is (re)rendered from the current state on
+ * every UI update. Filler slots hold tagged "UI items" so real items placed by
+ * the player can be told apart and removed.
  *
  * This module drives that: it tracks which UIs are open, redraws them on an
- * interval, and dispatches each element to the file that knows how to draw it.
- * Item slots are the exception - they are reconciled synchronously rather than
- * drawn, for the reasons in item_slots.ts.
+ * interval, checks buttons for presses every tick, and dispatches each element
+ * to the file that knows how to draw it. Item slots are the exception - they are
+ * reconciled synchronously rather than drawn, for the reasons in item_slots.ts.
  */
 
+import { Vector3Utils } from "@minecraft/math";
+import { Container, Entity, Player, system, world } from "@minecraft/server";
 import {
+  MACHINE_ENTITY_NO_UPDATE_UI_TAG,
+  PublicErrorType,
+  UiButtonElementDefinition,
   UiButtonElementUpdateOptions,
+  UiElementDefinition,
+  UiProgressIndicatorElementDefinition,
   UiProgressIndicatorElementUpdateOptions,
   UiStorageBarElementUpdateOptions,
-  MACHINE_ENTITY_NO_UPDATE_UI_TAG,
 } from "@/public_api/src";
 import { getMachineEntityBlockUniqueId } from "@/public_api/src/machine_data_internal";
-import { Entity, Player, system, world } from "@minecraft/server";
-import { raise } from "../log";
+import { STANDALONE_UI_ENTITY_FAMILY } from "@/public_api/src/standalone_ui_registry_internal";
+import { raise, raisePublic } from "../log";
 import {
   getMachineIdFromEntityId,
   InternalRegisteredMachine,
 } from "../machine_registry";
-import { handleButton } from "./buttons";
+import { InternalRegisteredStandaloneUi } from "../standalone_ui_registry";
+import { checkButtonPress, forgetDrawnButtons, handleButton } from "./buttons";
 import { openMachineUi, updateItemSlots } from "./item_slots";
-import { getMachineUiContainer, openMachineUis } from "./open_uis";
+import {
+  getUiContainer,
+  OpenStandaloneUi,
+  openMachineUis,
+  openStandaloneUis,
+} from "./open_uis";
 import { handleProgressIndicator } from "./progress_indicators";
 import { handleBarItems } from "./storage_bars";
 import "./ui_items";
@@ -34,40 +47,72 @@ import "./ui_items";
 export { showItemSlotChange, flushItemSlotsFromContainer } from "./item_slots";
 
 /**
- * Entities whose UI is currently being redrawn.
- * @see {@link updateEntityUi}
+ * How often an open machine UI's item slots are synced back to the block, in
+ * ticks. This is separate from the UI's redraw interval: see
+ * {@link updateItemSlots}.
  */
-const entitiesUpdatingUi = new Set<Entity>();
+const ITEM_SLOT_SYNC_INTERVAL = 4;
+
+const UI_EMPTY_SLOT_ITEM_ID = "fluffyalien_energisticscore:ui_empty_slot";
 
 /**
- * Redraws a machine's UI, skipping the redraw if one is already in progress for
- * this entity.
- * @remarks
- * {@link renderEntityUi} awaits the machine's `updateUi` handler over IPC,
- * which can span several ticks, so the update interval can fire again before
- * the previous redraw has finished. Letting two interleave would draw each
- * element twice from two different `updateUi` results.
- *
- * Nothing is lost by skipping a redraw. Every element this draws is rendered
- * from the machine's current state, so the next redraw produces the same result
- * the skipped one would have. Item slots, the one part of the UI a player can
- * write to, are not drawn here at all - see {@link updateItemSlots}.
- * @see {@link renderEntityUi}
+ * Ids of the entities whose UI is currently being redrawn.
+ * @see {@link redrawUi}
  */
-async function updateEntityUi(
-  definition: InternalRegisteredMachine,
-  entity: Entity,
-  player: Player,
-  init: boolean,
-): Promise<void> {
-  if (entitiesUpdatingUi.has(entity)) return;
+const entitiesUpdatingUi = new Set<string>();
 
-  entitiesUpdatingUi.add(entity);
-  try {
-    await renderEntityUi(definition, entity, player, init);
-  } finally {
-    entitiesUpdatingUi.delete(entity);
+/**
+ * Ids of the entities whose UI should be redrawn as soon as possible, whatever
+ * its interval: a button was pressed, or a redraw was asked for while another
+ * was still in progress. A press found by the per-tick check is redrawn in the
+ * same tick, since the check runs just before the requests are read.
+ */
+const redrawRequests = new Set<string>();
+
+/**
+ * Forgets everything kept about an entity's UI. Call this when the UI opens or
+ * stops being tracked.
+ */
+function forgetUi(entityId: string): void {
+  forgetDrawnButtons(entityId);
+  redrawRequests.delete(entityId);
+}
+
+/**
+ * Whether a UI with this redraw interval is due for a redraw on this tick.
+ */
+function isRedrawDue(updateInterval: number): boolean {
+  return system.currentTick % updateInterval === 0;
+}
+
+/**
+ * Starts redrawing an entity's UI. If a redraw is already in progress, the UI
+ * is redrawn again on the first tick after it finishes instead.
+ * @remarks
+ * A render awaits an `updateUi` handler over IPC, which can span several
+ * ticks, so a redraw can be asked for before the previous one has finished.
+ * Letting two interleave would draw each element twice from two different
+ * `updateUi` results. Redrawing afterwards rather than dropping the request
+ * matters after a button press: the redraw in progress may have asked for its
+ * `updateUi` result before the press was handled.
+ *
+ * Item slots, the one part of the UI a player can write to, are not drawn at
+ * all - see {@link updateItemSlots}.
+ */
+function redrawUi(entityId: string, render: () => Promise<void>): void {
+  if (entitiesUpdatingUi.has(entityId)) {
+    redrawRequests.add(entityId);
+    return;
   }
+
+  entitiesUpdatingUi.add(entityId);
+  void (async (): Promise<void> => {
+    try {
+      await render();
+    } finally {
+      entitiesUpdatingUi.delete(entityId);
+    }
+  })();
 }
 
 /**
@@ -86,25 +131,132 @@ function toProgressIndicatorUpdateOptions(
   return undefined;
 }
 
+function drawProgressIndicatorElement(
+  inventory: Container,
+  options: UiProgressIndicatorElementDefinition,
+  player: Player,
+  elementDescription: string,
+  raw: unknown,
+): void {
+  const updateOptions = toProgressIndicatorUpdateOptions(raw);
+
+  handleProgressIndicator(
+    inventory,
+    options,
+    player,
+    elementDescription,
+    updateOptions?.value ?? options.defaults?.value,
+    updateOptions?.label ?? options.defaults?.label,
+  );
+}
+
+function drawButtonElement(
+  inventory: Container,
+  entity: Entity,
+  player: Player,
+  options: UiButtonElementDefinition,
+  updateOptions: UiButtonElementUpdateOptions | undefined,
+  elementDescription: string,
+  onPress: () => void,
+): void {
+  handleButton(
+    inventory,
+    entity.id,
+    options.index,
+    player,
+    elementDescription,
+    {
+      itemId:
+        updateOptions?.itemId ??
+        options.defaults?.itemId ??
+        UI_EMPTY_SLOT_ITEM_ID,
+      name: updateOptions?.name ?? options.defaults?.name,
+      lore: updateOptions?.lore ?? options.defaults?.lore,
+      amount: updateOptions?.amount ?? options.defaults?.amount,
+    },
+    onPress,
+  );
+}
+
+/**
+ * Checks every button of a UI for a press.
+ */
+function checkButtonPresses(
+  entity: Entity,
+  player: Player,
+  elements: Iterable<[string, UiElementDefinition]>,
+  onPress: (elementId: string) => void,
+): void {
+  // Not getUiContainer: this runs every tick, and the redraw already warns
+  // about an entity with no container.
+  const inventory = entity.getComponent("inventory")?.container;
+  if (!inventory) return;
+
+  for (const [id, element] of elements) {
+    if (element.type !== "button") continue;
+    checkButtonPress(inventory, entity.id, element.index, player, () => {
+      onPress(id);
+    });
+  }
+}
+
+// -- machine UIs --
+
+/**
+ * Whether `entity` is the entity of a machine UI that is still open.
+ */
+function isMachineUiOpen(entity: Entity): boolean {
+  return (
+    openMachineUis.get(getMachineEntityBlockUniqueId(entity))?.entity.id ===
+    entity.id
+  );
+}
+
+function onMachineButtonPressed(
+  definition: InternalRegisteredMachine,
+  entity: Entity,
+  player: Player,
+  elementId: string,
+): void {
+  if (definition.hasCallback("onButtonPressed")) {
+    definition.callOnButtonPressedEvent(
+      { ...Vector3Utils.floor(entity.location), dimension: entity.dimension },
+      entity.id,
+      player.id,
+      elementId,
+    );
+  }
+  redrawRequests.add(entity.id);
+}
+
+function checkMachineButtonPresses(
+  definition: InternalRegisteredMachine,
+  entity: Entity,
+  player: Player,
+): void {
+  if (!definition.uiElements) return;
+
+  checkButtonPresses(entity, player, definition.uiElements, (elementId) => {
+    onMachineButtonPressed(definition, entity, player, elementId);
+  });
+}
+
 /**
  * Redraws a machine's storage bars, progress indicators and buttons into its
  * entity container. Calls the machine's optional `updateUi` handler (over IPC)
  * for dynamic per-element options, then dispatches each configured element to
  * its handler.
  * @remarks
- * Call {@link updateEntityUi} instead of this, so that concurrent redraws of
- * the same entity are prevented.
+ * Start this with {@link redrawUi}, so that concurrent redraws of the same
+ * entity are prevented.
  *
  * Item slots are not drawn here; {@link updateItemSlots} handles them
  * synchronously, off the `updateUi` await.
- * @param init `true` for the first draw when the UI opens, which places button
- * items rather than treating a missing one as a press.
  */
-async function renderEntityUi(
+async function renderMachineUi(
   definition: InternalRegisteredMachine,
   entity: Entity,
   player: Player,
-  init: boolean,
 ): Promise<void> {
   if (entity.hasTag(MACHINE_ENTITY_NO_UPDATE_UI_TAG)) {
     return;
@@ -127,8 +279,9 @@ async function renderEntityUi(
     ? await definition.invokeUpdateUiHandler(block, entity.id)
     : null;
 
-  // ensure the entity is still valid after invoking updateUi
-  if (!entity.isValid) {
+  // ensure the entity is still valid, and its UI still open, after invoking
+  // updateUi
+  if (!entity.isValid || !isMachineUiOpen(entity)) {
     return;
   }
 
@@ -136,7 +289,7 @@ async function renderEntityUi(
   const buttons = updateUiResult?.buttons ?? {};
   const storageBars = updateUiResult?.storageBars ?? {};
 
-  const inventory = getMachineUiContainer(entity);
+  const inventory = getUiContainer(entity);
   if (!inventory) return;
 
   for (const [id, options] of definition.uiElements) {
@@ -164,47 +317,28 @@ async function renderEntityUi(
       case "itemSlot":
         // handled synchronously by updateItemSlots
         break;
-      case "progressIndicator": {
-        const updateOptions = toProgressIndicatorUpdateOptions(
-          progressIndicators[id],
-        );
-
-        handleProgressIndicator(
+      case "progressIndicator":
+        drawProgressIndicatorElement(
           inventory,
           options,
           player,
           elementDescription,
-          updateOptions?.value ?? options.defaults?.value,
-          updateOptions?.label ?? options.defaults?.label,
+          progressIndicators[id],
         );
         break;
-      }
-      case "button": {
-        const updateOptions = buttons[id] as
-          UiButtonElementUpdateOptions | undefined;
-
-        const itemId =
-          updateOptions?.itemId ??
-          options.defaults?.itemId ??
-          "fluffyalien_energisticscore:ui_empty_slot";
-        const itemName = updateOptions?.name ?? options.defaults?.name;
-
-        handleButton(
+      case "button":
+        drawButtonElement(
           inventory,
-          definition,
-          block,
-          id,
-          elementDescription,
-          options.index,
           entity,
           player,
-          itemId,
-          init,
-          itemName,
+          options,
+          buttons[id],
+          elementDescription,
+          () => {
+            onMachineButtonPressed(definition, entity, player, id);
+          },
         );
-
         break;
-      }
     }
   }
 }
@@ -226,13 +360,10 @@ world.afterEvents.entityContainerOpened.subscribe(
     }
 
     openMachineUi(entity, player);
+    forgetUi(entity.id);
 
-    void updateEntityUi(
-      InternalRegisteredMachine.forceGetInternal(machineId),
-      entity,
-      player,
-      true,
-    );
+    const definition = InternalRegisteredMachine.forceGetInternal(machineId);
+    redrawUi(entity.id, () => renderMachineUi(definition, entity, player));
   },
   {
     entityFilter: {
@@ -259,24 +390,23 @@ world.afterEvents.entityContainerClosed.subscribe(
     const player = openMachineUis.get(uid)?.player;
     openMachineUis.delete(uid);
 
-    // Run one final update so the machine captures anything the player did
-    // right before closing: an item slot change (only synced back to the block
-    // during an update) or a button press (inferred from the button item being
-    // missing during a redraw). The periodic interval may not have run between
-    // the player's last action and the container closing.
+    // Capture anything the player did right before closing: an item slot
+    // change (otherwise only synced back to the block during an update) or a
+    // button press (otherwise only checked on the next tick).
     if (player?.isValid) {
       updateItemSlots(entity, player, false);
 
       const machineId = getMachineIdFromEntityId(entity.typeId);
       if (machineId) {
-        void updateEntityUi(
+        checkMachineButtonPresses(
           InternalRegisteredMachine.forceGetInternal(machineId),
           entity,
           player,
-          false,
         );
       }
     }
+
+    forgetUi(entity.id);
   },
   {
     entityFilter: {
@@ -285,7 +415,7 @@ world.afterEvents.entityContainerClosed.subscribe(
   },
 );
 
-system.runInterval(() => {
+function tickMachineUis(): void {
   for (const [uid, { entity, player }] of openMachineUis) {
     // entityContainerClosed handles the common case, but the entity may despawn
     // (non-persistent machines) or the player may leave while the UI is open, so
@@ -296,13 +426,186 @@ system.runInterval(() => {
       entity.hasTag(MACHINE_ENTITY_NO_UPDATE_UI_TAG)
     ) {
       openMachineUis.delete(uid);
+      forgetUi(entity.id);
       continue;
     }
 
     const machineId = getMachineIdFromEntityId(entity.typeId)!;
     const definition = InternalRegisteredMachine.forceGetInternal(machineId);
 
-    updateItemSlots(entity, player, false);
-    void updateEntityUi(definition, entity, player, false);
+    checkMachineButtonPresses(definition, entity, player);
+
+    if (system.currentTick % ITEM_SLOT_SYNC_INTERVAL === 0) {
+      updateItemSlots(entity, player, false);
+    }
+
+    const requested = redrawRequests.delete(entity.id);
+    if (!requested && !isRedrawDue(definition.updateInterval)) continue;
+
+    redrawUi(entity.id, () => renderMachineUi(definition, entity, player));
   }
-}, 4);
+}
+
+// -- standalone UIs --
+
+function onStandaloneButtonPressed(
+  session: OpenStandaloneUi,
+  elementId: string,
+): void {
+  const { definition, entity, player } = session;
+  if (definition.hasCallback("onButtonPressed")) {
+    definition.callOnButtonPressedEvent(entity.id, player.id, elementId);
+  }
+  redrawRequests.add(entity.id);
+}
+
+function checkStandaloneButtonPresses(session: OpenStandaloneUi): void {
+  checkButtonPresses(
+    session.entity,
+    session.player,
+    session.definition.uiElements,
+    (elementId) => {
+      onStandaloneButtonPressed(session, elementId);
+    },
+  );
+}
+
+/**
+ * Redraws a standalone UI's progress indicators and buttons into its entity
+ * container, with the options from its `updateUi` handler (over IPC).
+ * @remarks
+ * Start this with {@link redrawUi}, so that concurrent redraws of the same
+ * entity are prevented.
+ */
+async function renderStandaloneUi(session: OpenStandaloneUi): Promise<void> {
+  const { definition, entity, player } = session;
+
+  const updateUiResult = definition.hasCallback("updateUi")
+    ? await definition.invokeUpdateUiHandler(entity.id, player.id)
+    : null;
+
+  // The UI may have closed, or been opened again, while updateUi ran.
+  if (!entity.isValid || openStandaloneUis.get(entity.id) !== session) {
+    return;
+  }
+
+  const progressIndicators = updateUiResult?.progressIndicators ?? {};
+  const buttons = updateUiResult?.buttons ?? {};
+
+  const inventory = getUiContainer(entity);
+  if (!inventory) return;
+
+  for (const [id, options] of definition.uiElements) {
+    const elementDescription = `the '${id}' element of the standalone UI '${definition.id}'`;
+
+    switch (options.type) {
+      case "progressIndicator":
+        drawProgressIndicatorElement(
+          inventory,
+          options,
+          player,
+          elementDescription,
+          progressIndicators[id],
+        );
+        break;
+      case "button":
+        drawButtonElement(
+          inventory,
+          entity,
+          player,
+          options,
+          buttons[id],
+          elementDescription,
+          () => {
+            onStandaloneButtonPressed(session, id);
+          },
+        );
+        break;
+      case "storageBar":
+      case "itemSlot":
+        // Rejected at registration: they need a machine block.
+        break;
+    }
+  }
+}
+
+world.afterEvents.entityContainerOpened.subscribe(
+  (e) => {
+    const entity = e.entity;
+    const player = e.openSource.entity as Player;
+
+    const definition = InternalRegisteredStandaloneUi.getByEntityTypeId(
+      entity.typeId,
+    );
+    if (!definition) {
+      raisePublic(
+        PublicErrorType.NotRegistered,
+        `The entity '${entity.typeId}' has the '${STANDALONE_UI_ENTITY_FAMILY}' type family but it is not attached to a standalone UI.`,
+      );
+    }
+
+    const session: OpenStandaloneUi = { entity, player, definition };
+    openStandaloneUis.set(entity.id, session);
+    forgetUi(entity.id);
+
+    redrawUi(entity.id, () => renderStandaloneUi(session));
+  },
+  {
+    entityFilter: {
+      families: [STANDALONE_UI_ENTITY_FAMILY],
+    },
+    accessSourceFilter: {
+      entityFilter: { type: "minecraft:player" },
+    },
+  },
+);
+
+world.afterEvents.entityContainerClosed.subscribe(
+  (e) => {
+    // An entity's id is readable even once it is no longer valid, such as when
+    // the add-on removed the entity to close the UI.
+    const session = openStandaloneUis.get(e.entity.id);
+    if (!session) return;
+    openStandaloneUis.delete(e.entity.id);
+
+    // Capture a button press made right before closing.
+    if (session.entity.isValid && session.player.isValid) {
+      checkStandaloneButtonPresses(session);
+    }
+
+    forgetUi(e.entity.id);
+  },
+  {
+    entityFilter: {
+      families: [STANDALONE_UI_ENTITY_FAMILY],
+    },
+  },
+);
+
+function tickStandaloneUis(): void {
+  for (const [entityId, session] of openStandaloneUis) {
+    const { entity, player, definition } = session;
+
+    // entityContainerClosed handles the common case, but the player may leave
+    // while the UI is open, so drop any stale entries here as well.
+    if (!entity.isValid || !player.isValid) {
+      openStandaloneUis.delete(entityId);
+      forgetUi(entityId);
+      continue;
+    }
+
+    checkStandaloneButtonPresses(session);
+
+    const requested = redrawRequests.delete(entityId);
+    if (!requested && !isRedrawDue(definition.updateInterval)) continue;
+
+    redrawUi(entityId, () => renderStandaloneUi(session));
+  }
+}
+
+// -- end standalone UIs --
+
+system.runInterval(() => {
+  tickMachineUis();
+  tickStandaloneUis();
+});

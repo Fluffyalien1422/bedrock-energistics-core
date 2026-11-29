@@ -1,4 +1,4 @@
-import { DimensionLocation } from "@minecraft/server";
+import { DimensionLocation, RawMessage } from "@minecraft/server";
 import { BaseIpcCallback } from "./common_registry_types.js";
 import {
   StorageTypeTextureDescription,
@@ -187,8 +187,13 @@ export interface UiProgressIndicatorElementDefinition {
  */
 export interface UiButtonElementUpdateOptions {
   /**
-   * The item to use as the button. This item must have the `fluffyalien_energisticscore:ui_item` tag.
+   * The item to use as the button.
    * @beta
+   * @remarks
+   * This is usually an item with the `fluffyalien_energisticscore:ui_item`
+   * tag. Any other item, such as `minecraft:diamond`, is shown as a copy that
+   * the player can't keep: it gets an extra, blank lore line that marks it as
+   * a UI item, so it is removed if it ever leaves the container.
    * @default "fluffyalien_energisticscore:ui_empty_slot"
    */
   itemId?: string;
@@ -197,8 +202,29 @@ export interface UiButtonElementUpdateOptions {
    * @beta
    * @remarks
    * Names longer than 255 characters are truncated.
+   *
+   * A JSON UI label can show the name (and lore) of a button that isn't drawn
+   * as a slot, with `slot_text`, so a button can also be used to carry text.
+   * Custom names display in italics; start the name with `§r` to cancel that.
    */
   name?: string;
+  /**
+   * The item's lore: lines shown under its name in the hover text.
+   * @beta
+   * @remarks
+   * Each line is a string or a `RawMessage`, so lines can be translated. A
+   * string line longer than 50 characters is truncated. At most 20 lines are
+   * kept, or 19 for an item without the `fluffyalien_energisticscore:ui_item`
+   * tag, since its marker takes the last line.
+   */
+  lore?: (RawMessage | string)[];
+  /**
+   * The stack size of the item. It is clamped to the item's maximum stack
+   * size.
+   * @beta
+   * @default 1
+   */
+  amount?: number;
 }
 
 /**
@@ -230,8 +256,10 @@ export type UiElementDefinition =
   | UiButtonElementDefinition;
 
 /**
- * Defines UI elements and their configuration for a machine.
+ * Defines UI elements and their configuration for a machine or a standalone
+ * UI.
  * @beta
+ * @see {@link MachineDefinitionDescription.ui}, {@link StandaloneUiDefinitionDescription.ui}.
  */
 export interface UiOptions {
   elements: Record<string, UiElementDefinition>;
@@ -281,6 +309,16 @@ export interface MachineDefinitionDescription {
    * If this is `undefined`, then Bedrock Energistics Core will skip UI handling for this machine entity.
    */
   ui?: UiOptions;
+  /**
+   * How often the machine's UI is redrawn while it is open, in ticks. Must be
+   * a positive integer.
+   * @beta
+   * @remarks
+   * A button press always redraws the UI straight away, whatever this is set
+   * to. Item slots are synced every 4 ticks regardless.
+   * @default 4
+   */
+  updateInterval?: number;
 }
 
 // -- end description --
@@ -373,6 +411,10 @@ export interface MachineDefinitionEvents {
   /**
    * Called after a UI button has been pressed.
    * @beta
+   * @remarks
+   * The UI is redrawn straight after this event is sent, and its `updateUi`
+   * handler can run before this callback finishes. Make any change the UI
+   * should show before the callback's first `await`.
    * @see {@link UiButtonElementDefinition}.
    */
   onButtonPressed?: MachineEventCallback<MachineOnButtonPressedEventArg>;

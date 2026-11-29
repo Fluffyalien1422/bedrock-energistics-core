@@ -1,0 +1,131 @@
+/**
+ * Standalone UIs: chest UIs that aren't part of a machine. A dependent add-on
+ * registers one against an entity type, spawns that entity itself, and lets the
+ * player open its container. The UI code in ./ui then draws and updates it the
+ * same way as a machine's UI, minus anything that reads a machine block.
+ */
+
+import * as ipc from "mcbe-addon-ipc";
+import {
+  PublicErrorType,
+  RegisteredStandaloneUi,
+  StandaloneUiUpdateUiHandlerRes,
+} from "@/public_api/src";
+import {
+  IpcStandaloneUiCallbackArg,
+  IpcStandaloneUiOnButtonPressedPayload,
+  RegisteredStandaloneUiData,
+} from "@/public_api/src/standalone_ui_registry_internal";
+import { ipcInvoke, ipcSend } from "./ipc_wrapper";
+import { logWarn, raise, raisePublic } from "./log";
+
+const standaloneUiRegistry = new Map<string, InternalRegisteredStandaloneUi>();
+// Maps a standalone UI's entity type id back to the UI's id, so container
+// events can resolve the UI.
+const standaloneUiEntityToIdMap = new Map<string, string>();
+
+/**
+ * Core-side view of a registered standalone UI. Extends the public {@link
+ * RegisteredStandaloneUi} to expose its internal data and to add helpers that
+ * dispatch its handlers back to the add-on that registered it, over IPC.
+ */
+// @ts-expect-error extending private class for internal use
+export class InternalRegisteredStandaloneUi extends RegisteredStandaloneUi {
+  // override to make it public
+  public constructor(data: RegisteredStandaloneUiData) {
+    super(data);
+  }
+
+  getData(): RegisteredStandaloneUiData {
+    return this.data;
+  }
+
+  invokeUpdateUiHandler(
+    entityId: string,
+    playerId: string,
+  ): Promise<StandaloneUiUpdateUiHandlerRes> {
+    if (!this.data.updateUiEvent) {
+      raise("Trying to call the 'updateUi' handler but it is not defined.");
+    }
+
+    const payload: IpcStandaloneUiCallbackArg = { entityId, playerId };
+
+    return ipcInvoke(
+      this.data.updateUiEvent,
+      payload,
+    ) as Promise<StandaloneUiUpdateUiHandlerRes>;
+  }
+
+  callOnButtonPressedEvent(
+    entityId: string,
+    playerId: string,
+    buttonElementId: string,
+  ): void {
+    if (!this.data.onButtonPressedEvent) {
+      raise(
+        "Trying to call the 'onButtonPressed' event but it is not defined.",
+      );
+    }
+
+    const payload: IpcStandaloneUiOnButtonPressedPayload = {
+      entityId,
+      playerId,
+      elementId: buttonElementId,
+    };
+
+    ipcSend(this.data.onButtonPressedEvent, payload);
+  }
+
+  /**
+   * @returns the `InternalRegisteredStandaloneUi` if it exists, otherwise
+   * `undefined`.
+   */
+  static getInternal(id: string): InternalRegisteredStandaloneUi | undefined {
+    return standaloneUiRegistry.get(id);
+  }
+
+  /**
+   * @returns the standalone UI whose entity has the type id `entityTypeId`, or
+   * `undefined` if no standalone UI uses that entity.
+   */
+  static getByEntityTypeId(
+    entityTypeId: string,
+  ): InternalRegisteredStandaloneUi | undefined {
+    const id = standaloneUiEntityToIdMap.get(entityTypeId);
+    return id === undefined ? undefined : standaloneUiRegistry.get(id);
+  }
+}
+
+/**
+ * IPC listener that registers (or overrides) a standalone UI. Invoked when a
+ * dependent add-on calls `registerStandaloneUi`.
+ */
+export function registerStandaloneUiListener(
+  payload: ipc.SerializableValue,
+): null {
+  const data = payload as RegisteredStandaloneUiData;
+
+  // One entity type, one UI: the container events resolve the UI from the
+  // entity's type alone.
+  const existingAttachment = standaloneUiEntityToIdMap.get(data.entityId);
+  if (existingAttachment && existingAttachment !== data.id) {
+    raisePublic(
+      PublicErrorType.RegistrationConflict,
+      `Failed to register standalone UI '${data.id}'. The entity '${data.entityId}' is already attached to the standalone UI '${existingAttachment}'.`,
+    );
+  }
+
+  const existing = standaloneUiRegistry.get(data.id);
+  if (existing) {
+    logWarn(`Overrode standalone UI '${data.id}'.`);
+    // An override may switch entities; drop the stale lookup entry.
+    if (existing.entityId !== data.entityId) {
+      standaloneUiEntityToIdMap.delete(existing.entityId);
+    }
+  }
+
+  standaloneUiRegistry.set(data.id, new InternalRegisteredStandaloneUi(data));
+  standaloneUiEntityToIdMap.set(data.entityId, data.id);
+
+  return null;
+}

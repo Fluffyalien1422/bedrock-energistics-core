@@ -41,6 +41,10 @@ import {
   setItemMachineStorageListener,
 } from "./item_machine_ipc";
 import {
+  InternalRegisteredStandaloneUi,
+  registerStandaloneUiListener,
+} from "./standalone_ui_registry";
+import {
   addMachineSlotListener,
   destroyMachineListener,
   getMachineSlotListener,
@@ -71,6 +75,16 @@ registerListener(
 registerListener(
   BecIpcListener.RegisterItemMachine,
   registerItemMachineListener,
+);
+registerListener(
+  BecIpcListener.RegisterStandaloneUi,
+  registerStandaloneUiListener,
+);
+registerListener(
+  BecIpcListener.GetRegisteredStandaloneUi,
+  (payload) =>
+    InternalRegisteredStandaloneUi.getInternal(payload as string)?.getData() ??
+    null,
 );
 registerListener(BecIpcListener.IsPartOfNetwork, networkIsPartOfNetworkHandler);
 registerListener(

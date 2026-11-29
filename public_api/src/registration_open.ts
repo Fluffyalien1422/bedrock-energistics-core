@@ -8,8 +8,8 @@ world.afterEvents.worldLoad.subscribe(() => {
 });
 
 /**
- * Tests whether machines, item machines and storage types can still be
- * registered.
+ * Tests whether machines, item machines, standalone UIs and storage types can
+ * still be registered.
  * @beta
  * @remarks
  * Registration is open from the moment scripts start running until 20 ticks

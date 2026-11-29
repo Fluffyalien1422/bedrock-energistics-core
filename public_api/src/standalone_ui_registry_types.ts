@@ -1,0 +1,197 @@
+import { BaseIpcCallback } from "./common_registry_types.js";
+import {
+  UiButtonElementUpdateOptions,
+  UiOptions,
+  UiProgressIndicatorElementUpdateOptions,
+} from "./machine_registry_types.js";
+
+// -- description --
+
+/**
+ * Describes the core attributes of a standalone UI.
+ * @beta
+ */
+export interface StandaloneUiDefinitionDescription {
+  /**
+   * The ID of the standalone UI, such as `"example:journal"`.
+   * @beta
+   */
+  id: string;
+  /**
+   * The ID of the entity whose container is this UI.
+   * @beta
+   * @remarks
+   * The entity must have the `fluffyalien_energisticscore:standalone_ui_entity`
+   * type family, not the machine entity one, and a `minecraft:inventory` component large enough for every
+   * element. Each entity type can belong to only one standalone UI.
+   */
+  entityId: string;
+  /**
+   * The UI's elements.
+   * @beta
+   * @remarks
+   * Only `button` and `progressIndicator` elements are supported. Storage bars
+   * and item slots read a machine block's data, so they need a machine.
+   */
+  ui: UiOptions;
+  /**
+   * How often the UI is redrawn while it is open, in ticks. Must be a positive
+   * integer.
+   * @beta
+   * @remarks
+   * A button press always redraws the UI straight away, whatever this is set
+   * to, so a UI whose contents only change when a button is pressed can use
+   * a long interval.
+   * @default 4
+   */
+  updateInterval?: number;
+}
+
+// -- end description --
+
+// -- callbacks --
+
+/**
+ * Base argument for standalone UI callbacks.
+ * @beta
+ */
+export interface StandaloneUiCallbackArg {
+  /**
+   * The ID of the entity whose container is the UI.
+   * @beta
+   */
+  entityId: string;
+  /**
+   * The ID of the player who has the UI open.
+   * @beta
+   */
+  playerId: string;
+}
+
+/**
+ * Arguments for the `onButtonPressed` event callback.
+ * @beta
+ * @see {@link StandaloneUiDefinitionEvents.onButtonPressed}.
+ */
+export interface StandaloneUiOnButtonPressedEventArg extends StandaloneUiCallbackArg {
+  /**
+   * The ID of the button element.
+   * @beta
+   */
+  elementId: string;
+}
+
+/**
+ * Event callbacks for a standalone UI.
+ * @beta
+ * @remarks
+ * Events are called after a certain trigger has happened. Unlike handlers,
+ * these callbacks cannot modify what Bedrock Energistics Core does since they
+ * are called after the event has already occured.
+ */
+export interface StandaloneUiDefinitionEvents {
+  /**
+   * Called after a UI button has been pressed.
+   * @beta
+   * @remarks
+   * The UI is redrawn straight after this event is sent, and its `updateUi`
+   * handler can run before this callback finishes. Make any change the UI
+   * should show before the callback's first `await`.
+   * @see {@link UiButtonElementDefinition}.
+   */
+  onButtonPressed?: BaseIpcCallback<StandaloneUiOnButtonPressedEventArg, void>;
+}
+
+/**
+ * The return type of the `updateUi` handler callback.
+ * @beta
+ * @remarks
+ * Any `undefined` values will be filled with the values provided in the
+ * `defaults` property in the element definition (if applicable).
+ * @see {@link StandaloneUiDefinitionHandlers.updateUi}.
+ */
+export interface StandaloneUiUpdateUiHandlerRes {
+  /**
+   * Updates for progress indicator elements, keyed by element ID. The value is
+   * either the frame of the progress indicator, or options that also set its
+   * label. A number is shorthand for `{ value: number }`.
+   * @beta
+   */
+  progressIndicators?: Record<
+    string,
+    number | UiProgressIndicatorElementUpdateOptions
+  >;
+  /**
+   * Updates for button elements, keyed by element ID.
+   * @beta
+   */
+  buttons?: Record<string, UiButtonElementUpdateOptions>;
+}
+
+/**
+ * Handler callbacks for a standalone UI.
+ * @beta
+ * @remarks
+ * Handlers are callbacks that respond to certain Bedrock Energistics Core
+ * events. These callbacks return responses that tell Bedrock Energistics Core
+ * what to do.
+ */
+export interface StandaloneUiDefinitionHandlers {
+  /**
+   * Called during UI updates.
+   * @beta
+   * @remarks
+   * This handler may be used to set any dynamic options for the UI's elements.
+   */
+  updateUi?: BaseIpcCallback<
+    StandaloneUiCallbackArg,
+    StandaloneUiUpdateUiHandlerRes
+  >;
+}
+
+/**
+ * Union type of all standalone UI event names.
+ * @beta
+ * @see {@link StandaloneUiDefinitionEvents}.
+ */
+export type StandaloneUiEventName = keyof StandaloneUiDefinitionEvents;
+
+/**
+ * Union type of all standalone UI handler names.
+ * @beta
+ * @see {@link StandaloneUiDefinitionHandlers}.
+ */
+export type StandaloneUiHandlerName = keyof StandaloneUiDefinitionHandlers;
+
+/**
+ * Union type of all standalone UI callback names.
+ * @beta
+ * @see {@link StandaloneUiEventName}, {@link StandaloneUiDefinitionEvents}, {@link StandaloneUiHandlerName}, {@link StandaloneUiDefinitionHandlers}.
+ */
+export type StandaloneUiCallbackName =
+  StandaloneUiEventName | StandaloneUiHandlerName;
+
+// -- end callbacks --
+
+/**
+ * Complete standalone UI definition.
+ * @beta
+ * @see {@link registerStandaloneUi}.
+ */
+export interface StandaloneUiDefinition {
+  /**
+   * Describes the core attributes of the standalone UI.
+   * @beta
+   */
+  description: StandaloneUiDefinitionDescription;
+  /**
+   * Handler callbacks for the standalone UI.
+   * @beta
+   */
+  handlers?: StandaloneUiDefinitionHandlers;
+  /**
+   * Event callbacks for the standalone UI.
+   * @beta
+   */
+  events?: StandaloneUiDefinitionEvents;
+}
