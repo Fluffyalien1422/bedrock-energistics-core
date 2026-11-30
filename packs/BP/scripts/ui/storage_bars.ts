@@ -8,6 +8,7 @@ import {
   StorageTypeTexturePreset,
 } from "@/public_api/src";
 import { fitItemNameTag } from "@/public_api/src/name_tag_internal";
+import { DEFAULT_STORAGE_BAR_SIZE } from "@/public_api/src/ui_internal";
 import { Container, DimensionLocation, ItemStack } from "@minecraft/server";
 import { getMachineStorage, isUiItem } from "../data";
 import { logWarn } from "../log";
@@ -150,7 +151,7 @@ export function handleBarItems(
   startIndex: number,
   viewers: UiViewers,
   elementDescription: string,
-  size = 4,
+  size = DEFAULT_STORAGE_BAR_SIZE,
   maxStorage: number,
   type = "_disabled",
   label?: string,

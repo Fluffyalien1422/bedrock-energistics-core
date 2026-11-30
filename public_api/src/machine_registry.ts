@@ -28,22 +28,11 @@ import { UiElements } from "./ui_elements.js";
 import { MachineNetwork } from "./network.js";
 import {
   DEFAULT_UI_UPDATE_INTERVAL,
-  MACHINE_UI_UPDATE_RESULT_KEYS,
+  MACHINE_UI_ELEMENT_TYPES,
   makeUiUpdateResultCheck,
   validateUiElements,
   validateUiUpdateInterval,
 } from "./ui_internal.js";
-
-/**
- * The UI element types a machine supports.
- */
-const MACHINE_UI_ELEMENT_TYPES = [
-  "storageBar",
-  "itemSlot",
-  "progressIndicator",
-  "button",
-  "text",
-] as const;
 
 /**
  * value should be `undefined` if the machine does not exist
@@ -258,7 +247,7 @@ export function registerMachine<
     const callback = definition.handlers.updateUi.bind(null);
     const checkResult = makeUiUpdateResultCheck(
       definition.description.ui?.elements,
-      MACHINE_UI_UPDATE_RESULT_KEYS,
+      MACHINE_UI_ELEMENT_TYPES,
       registering,
     );
 

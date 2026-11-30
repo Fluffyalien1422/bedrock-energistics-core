@@ -24,19 +24,10 @@ import { UiElementIds } from "./machine_registry_types.js";
 import {
   DEFAULT_UI_UPDATE_INTERVAL,
   makeUiUpdateResultCheck,
-  STANDALONE_UI_UPDATE_RESULT_KEYS,
+  STANDALONE_UI_ELEMENT_TYPES,
   validateUiElements,
   validateUiUpdateInterval,
 } from "./ui_internal.js";
-
-/**
- * The UI element types a standalone UI supports.
- */
-const STANDALONE_UI_ELEMENT_TYPES = [
-  "progressIndicator",
-  "button",
-  "text",
-] as const;
 
 /**
  * value should be `undefined` if the standalone UI does not exist
@@ -211,7 +202,6 @@ export function registerStandaloneUi<
     );
   }
 
-  // Storage bars and item slots read a machine block's data.
   validateUiElements(ui.elements, registering, STANDALONE_UI_ELEMENT_TYPES);
   validateUiUpdateInterval(updateInterval, registering);
 
@@ -229,7 +219,7 @@ export function registerStandaloneUi<
     const callback = definition.handlers.updateUi.bind(null);
     const checkResult = makeUiUpdateResultCheck(
       ui.elements,
-      STANDALONE_UI_UPDATE_RESULT_KEYS,
+      STANDALONE_UI_ELEMENT_TYPES,
       registering,
     );
 

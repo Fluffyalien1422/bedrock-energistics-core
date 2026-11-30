@@ -16,15 +16,13 @@ import { Vector3Utils } from "@minecraft/math";
 import { Container, Entity, Player, system, world } from "@minecraft/server";
 import {
   MACHINE_ENTITY_NO_UPDATE_UI_TAG,
-  UiButtonElementDefinition,
-  UiButtonElementUpdateOptions,
+  MachineUpdateUiHandlerRes,
   UiElementDefinition,
-  UiProgressIndicatorElementDefinition,
   UiProgressIndicatorElementUpdateOptions,
-  UiTextElementDefinition,
   UiTextElementUpdateOptions,
 } from "@/public_api/src";
 import { getMachineEntityBlockUniqueId } from "@/public_api/src/machine_data_internal";
+import { UI_EMPTY_SLOT_ITEM_ID } from "../data";
 import { logWarn, raise } from "../log";
 import {
   getMachineIdFromEntityId,
@@ -59,8 +57,6 @@ export { showItemSlotChange, flushItemSlotsFromContainer } from "./item_slots";
  * {@link updateItemSlots}.
  */
 const ITEM_SLOT_SYNC_INTERVAL = 4;
-
-const UI_EMPTY_SLOT_ITEM_ID = "fluffyalien_energisticscore:ui_empty_slot";
 
 /**
  * Ids of the entities whose UI is currently being redrawn.
@@ -193,25 +189,6 @@ function toProgressIndicatorUpdateOptions(
   return undefined;
 }
 
-function drawProgressIndicatorElement(
-  inventory: Container,
-  options: UiProgressIndicatorElementDefinition,
-  viewers: UiViewers,
-  elementDescription: string,
-  raw: unknown,
-): void {
-  const updateOptions = toProgressIndicatorUpdateOptions(raw);
-
-  handleProgressIndicator(
-    inventory,
-    options,
-    viewers,
-    elementDescription,
-    updateOptions?.value ?? options.defaults?.value,
-    updateOptions?.label ?? options.defaults?.label,
-  );
-}
-
 /**
  * Normalizes a text element's `updateUi` value: a string is shorthand for
  * `{ text }`.
@@ -227,50 +204,83 @@ function toTextUpdateOptions(
   return undefined;
 }
 
-function drawTextElement(
-  inventory: Container,
-  options: UiTextElementDefinition,
-  viewers: UiViewers,
-  elementDescription: string,
-  raw: unknown,
-): void {
-  const updateOptions = toTextUpdateOptions(raw);
+/**
+ * The parts of an `updateUi` result that machines and standalone UIs share.
+ */
+type SharedUiUpdates = Pick<
+  MachineUpdateUiHandlerRes,
+  "progressIndicators" | "buttons" | "texts"
+>;
 
-  handleText(
-    inventory,
-    options,
-    viewers,
-    elementDescription,
-    updateOptions?.text ?? options.defaults?.text,
-  );
-}
-
-function drawButtonElement(
+/**
+ * Draws an element of a type that machines and standalone UIs both have: a
+ * progress indicator, a button or text.
+ * @param updates The UI's `updateUi` result, or `null` if it has no handler.
+ * @param onButtonPressed Called with the presser when a button is pressed.
+ */
+function drawSharedElement(
   inventory: Container,
   entity: Entity,
   viewers: UiViewers,
-  options: UiButtonElementDefinition,
-  updateOptions: UiButtonElementUpdateOptions | undefined,
+  id: string,
+  element: UiElementDefinition,
+  updates: SharedUiUpdates | null,
   elementDescription: string,
-  onPress: (presser: Player) => void,
+  onButtonPressed: (presser: Player) => void,
 ): void {
-  handleButton(
-    inventory,
-    entity.id,
-    options.index,
-    viewers,
-    elementDescription,
-    {
-      itemId:
-        updateOptions?.itemId ??
-        options.defaults?.itemId ??
-        UI_EMPTY_SLOT_ITEM_ID,
-      name: updateOptions?.name ?? options.defaults?.name,
-      lore: updateOptions?.lore ?? options.defaults?.lore,
-      amount: updateOptions?.amount ?? options.defaults?.amount,
-    },
-    onPress,
-  );
+  switch (element.type) {
+    case "progressIndicator": {
+      const options = toProgressIndicatorUpdateOptions(
+        updates?.progressIndicators?.[id],
+      );
+      handleProgressIndicator(
+        inventory,
+        element,
+        viewers,
+        elementDescription,
+        options?.value ?? element.defaults?.value,
+        options?.label ?? element.defaults?.label,
+      );
+      break;
+    }
+    case "button": {
+      const options = updates?.buttons?.[id];
+      handleButton(
+        inventory,
+        entity.id,
+        element.index,
+        viewers,
+        elementDescription,
+        {
+          itemId:
+            options?.itemId ??
+            element.defaults?.itemId ??
+            UI_EMPTY_SLOT_ITEM_ID,
+          name: options?.name ?? element.defaults?.name,
+          lore: options?.lore ?? element.defaults?.lore,
+          amount: options?.amount ?? element.defaults?.amount,
+        },
+        onButtonPressed,
+      );
+      break;
+    }
+    case "text": {
+      const options = toTextUpdateOptions(updates?.texts?.[id]);
+      handleText(
+        inventory,
+        element,
+        viewers,
+        elementDescription,
+        options?.text ?? element.defaults?.text,
+      );
+      break;
+    }
+    case "storageBar":
+    case "itemSlot":
+      // Machine-only: renderMachineUi draws storage bars, and updateItemSlots
+      // syncs item slots.
+      break;
+  }
 }
 
 /**
@@ -393,11 +403,6 @@ async function renderMachineUi(
     return;
   }
 
-  const progressIndicators = updateUiResult?.progressIndicators ?? {};
-  const buttons = updateUiResult?.buttons ?? {};
-  const storageBars = updateUiResult?.storageBars ?? {};
-  const texts = updateUiResult?.texts ?? {};
-
   const inventory = getUiContainer(entity);
   if (!inventory) return;
 
@@ -406,59 +411,35 @@ async function renderMachineUi(
 
     const elementDescription = `the '${id}' element of '${definition.id}'`;
 
-    switch (options.type) {
-      case "storageBar": {
-        const updateOptions = storageBars[id];
-
-        handleBarItems(
-          block,
-          inventory,
-          options.startIndex,
-          viewers,
-          elementDescription,
-          options.size,
-          updateOptions?.max ?? options.defaults?.max ?? definition.maxStorage,
-          updateOptions?.type ?? options.defaults?.type,
-          updateOptions?.label ?? options.defaults?.label,
-          updateOptions?.textureOverride ?? options.defaults?.textureOverride,
-        );
-        break;
-      }
-      case "itemSlot":
-        // handled synchronously by updateItemSlots
-        break;
-      case "progressIndicator":
-        drawProgressIndicatorElement(
-          inventory,
-          options,
-          viewers,
-          elementDescription,
-          progressIndicators[id],
-        );
-        break;
-      case "button":
-        drawButtonElement(
-          inventory,
-          entity,
-          viewers,
-          options,
-          buttons[id],
-          elementDescription,
-          (presser) => {
-            onMachineButtonPressed(definition, ui, presser, id);
-          },
-        );
-        break;
-      case "text":
-        drawTextElement(
-          inventory,
-          options,
-          viewers,
-          elementDescription,
-          texts[id],
-        );
-        break;
+    if (options.type !== "storageBar") {
+      drawSharedElement(
+        inventory,
+        entity,
+        viewers,
+        id,
+        options,
+        updateUiResult,
+        elementDescription,
+        (presser) => {
+          onMachineButtonPressed(definition, ui, presser, id);
+        },
+      );
+      continue;
     }
+
+    const updateOptions = updateUiResult?.storageBars?.[id];
+    handleBarItems(
+      block,
+      inventory,
+      options.startIndex,
+      viewers,
+      elementDescription,
+      options.size,
+      updateOptions?.max ?? options.defaults?.max ?? definition.maxStorage,
+      updateOptions?.type ?? options.defaults?.type,
+      updateOptions?.label ?? options.defaults?.label,
+      updateOptions?.textureOverride ?? options.defaults?.textureOverride,
+    );
   }
 }
 
@@ -646,55 +627,25 @@ async function renderStandaloneUi(session: OpenStandaloneUi): Promise<void> {
     return;
   }
 
-  const progressIndicators = updateUiResult?.progressIndicators ?? {};
-  const buttons = updateUiResult?.buttons ?? {};
-  const texts = updateUiResult?.texts ?? {};
-
   const inventory = getUiContainer(entity);
   if (!inventory) return;
 
   for (const [id, options] of definition.uiElements) {
     if (!isUiElementInContainer(options, inventory)) continue;
 
-    const elementDescription = `the '${id}' element of the standalone UI '${definition.id}'`;
-
-    switch (options.type) {
-      case "progressIndicator":
-        drawProgressIndicatorElement(
-          inventory,
-          options,
-          viewers,
-          elementDescription,
-          progressIndicators[id],
-        );
-        break;
-      case "button":
-        drawButtonElement(
-          inventory,
-          entity,
-          viewers,
-          options,
-          buttons[id],
-          elementDescription,
-          (presser) => {
-            onStandaloneButtonPressed(session, id, presser);
-          },
-        );
-        break;
-      case "text":
-        drawTextElement(
-          inventory,
-          options,
-          viewers,
-          elementDescription,
-          texts[id],
-        );
-        break;
-      case "storageBar":
-      case "itemSlot":
-        // Rejected at registration: they need a machine block.
-        break;
-    }
+    // Storage bars and item slots are rejected at registration.
+    drawSharedElement(
+      inventory,
+      entity,
+      viewers,
+      id,
+      options,
+      updateUiResult,
+      `the '${id}' element of the standalone UI '${definition.id}'`,
+      (presser) => {
+        onStandaloneButtonPressed(session, id, presser);
+      },
+    );
   }
 }
 

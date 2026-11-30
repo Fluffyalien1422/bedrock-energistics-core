@@ -8,16 +8,10 @@ import { UiTextElementDefinition } from "@/public_api/src";
 import { MAX_ITEM_NAME_TAG_LENGTH } from "@/public_api/src/name_tag_internal";
 import { DEFAULT_TEXT_SIZE } from "@/public_api/src/ui_internal";
 import { Container, ItemStack } from "@minecraft/server";
-import { isUiItem } from "../data";
+import { isUiItem, UI_EMPTY_SLOT_ITEM_ID } from "../data";
 import { logWarn } from "../log";
 import { UiViewers } from "./open_uis";
 import { reclaimUiSlotChange, UI_ITEM_NAME_PREFIX } from "./ui_items";
-
-/**
- * The item a text element's slots hold. It draws nothing and has a blank name,
- * so a slot with no text shows nothing either.
- */
-const TEXT_ITEM_ID = "fluffyalien_energisticscore:ui_empty_slot";
 
 /**
  * The elements whose text has been cut off, so that the warning is only
@@ -112,8 +106,9 @@ export function splitTextIntoNameTags(
 
 /**
  * Draws a text element: one name tag per slot, from
- * {@link splitTextIntoNameTags}. Slots past the end of the text get the blank
- * text item. A slot that already shows the right name tag is left alone.
+ * {@link splitTextIntoNameTags}, on the empty slot item, which has a blank name
+ * of its own. Slots past the end of the text get it without a name. A slot
+ * that already shows the right name tag is left alone.
  * @remarks
  * A player can't do anything useful with these slots, but they are still
  * slots: anything a player takes out or puts in is cleaned up first, the way
@@ -144,11 +139,14 @@ export function handleText(
     const current = inventory.getItem(slot);
     if (!current || !isUiItem(current)) {
       reclaimUiSlotChange(viewers, isUiItem, current);
-    } else if (current.typeId === TEXT_ITEM_ID && current.nameTag === nameTag) {
+    } else if (
+      current.typeId === UI_EMPTY_SLOT_ITEM_ID &&
+      current.nameTag === nameTag
+    ) {
       continue;
     }
 
-    const item = new ItemStack(TEXT_ITEM_ID);
+    const item = new ItemStack(UI_EMPTY_SLOT_ITEM_ID);
     if (nameTag !== undefined) item.nameTag = nameTag;
     inventory.setItem(slot, item);
   }

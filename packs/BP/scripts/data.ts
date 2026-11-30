@@ -402,6 +402,13 @@ export function addMachineSlotItem(
 export const UI_ITEM_TAG = "fluffyalien_energisticscore:ui_item";
 
 /**
+ * The UI item that draws nothing and has a blank name: what an empty UI slot
+ * holds, and the default button item.
+ */
+export const UI_EMPTY_SLOT_ITEM_ID =
+  "fluffyalien_energisticscore:ui_empty_slot";
+
+/**
  * The last lore line of a copy of a real item shown in a UI, such as a button
  * showing `minecraft:diamond`. It is only formatting codes, so it shows as a
  * blank line, and it makes {@link isUiItem} treat the copy as a UI item.
@@ -428,17 +435,17 @@ export function isUiItem(item: ItemStack): boolean {
  */
 export function optionalMachineItemStackToItemStack(
   machineItem?: MachineItemStack,
-  emptyItemId = "fluffyalien_energisticscore:ui_empty_slot",
+  emptyItemId = UI_EMPTY_SLOT_ITEM_ID,
 ): ItemStack {
   if (machineItem) return machineItem.toItemStack();
 
   const defaultEmptyItem = new ItemStack(emptyItemId);
   if (!isUiItem(defaultEmptyItem)) {
     logWarn(
-      `Failed to create empty UI element '${emptyItemId}', it does not have the 'fluffyalien_energisticscore:ui_item' tag. Falling back to using 'fluffyalien_energisticscore:ui_empty_slot'.`,
+      `Failed to create empty UI element '${emptyItemId}', it does not have the 'fluffyalien_energisticscore:ui_item' tag. Falling back to using '${UI_EMPTY_SLOT_ITEM_ID}'.`,
     );
 
-    return new ItemStack("fluffyalien_energisticscore:ui_empty_slot");
+    return new ItemStack(UI_EMPTY_SLOT_ITEM_ID);
   }
 
   return defaultEmptyItem;

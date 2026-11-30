@@ -179,29 +179,28 @@ export function validateUiElements(
 }
 
 /**
+ * The UI element types a machine supports.
+ * @internal
+ */
+export const MACHINE_UI_ELEMENT_TYPES: readonly UiElementDefinition["type"][] =
+  ["storageBar", "itemSlot", "progressIndicator", "button", "text"];
+
+/**
+ * The UI element types a standalone UI supports. Storage bars and item slots
+ * read a machine block's data, so they need a machine.
+ * @internal
+ */
+export const STANDALONE_UI_ELEMENT_TYPES: readonly UiElementDefinition["type"][] =
+  ["progressIndicator", "button", "text"];
+
+/**
  * The keys of an `updateUi` result, and the type of element each one updates.
- * @internal
+ * Element types without a key, like item slots, take no updates.
  */
-export type UiUpdateResultKeys = Readonly<
+const UI_UPDATE_RESULT_KEYS: Readonly<
   Record<string, UiElementDefinition["type"]>
->;
-
-/**
- * The keys of a machine's `updateUi` result.
- * @internal
- */
-export const MACHINE_UI_UPDATE_RESULT_KEYS: UiUpdateResultKeys = {
+> = {
   storageBars: "storageBar",
-  progressIndicators: "progressIndicator",
-  buttons: "button",
-  texts: "text",
-};
-
-/**
- * The keys of a standalone UI's `updateUi` result.
- * @internal
- */
-export const STANDALONE_UI_UPDATE_RESULT_KEYS: UiUpdateResultKeys = {
   progressIndicators: "progressIndicator",
   buttons: "button",
   texts: "text",
@@ -219,17 +218,24 @@ export const STANDALONE_UI_UPDATE_RESULT_KEYS: UiUpdateResultKeys = {
  * mistake.
  * @param elements The UI's element definitions. Only their IDs and types are
  * kept.
- * @param resultKeys The keys an `updateUi` result can have.
+ * @param allowedTypes The element types this kind of UI supports, which
+ * decides the keys its `updateUi` result can have.
  * @param registering What the handler belongs to, for the warning, e.g.
  * "machine 'example:pulverizer'".
  */
 export function makeUiUpdateResultCheck(
   elements: Record<string, UiElementDefinition> | undefined,
-  resultKeys: UiUpdateResultKeys,
+  allowedTypes: readonly UiElementDefinition["type"][],
   registering: string,
 ): (result: unknown) => void {
   const elementTypes = new Map(
     Object.entries(elements ?? {}).map(([id, element]) => [id, element.type]),
+  );
+  // result key -> the element type it updates
+  const resultKeys = new Map(
+    Object.entries(UI_UPDATE_RESULT_KEYS).filter(([, type]) =>
+      allowedTypes.includes(type),
+    ),
   );
   const warned = new Set<string>();
 
@@ -246,12 +252,13 @@ export function makeUiUpdateResultCheck(
       string,
       unknown,
     ][]) {
-      if (!Object.hasOwn(resultKeys, resultKey)) {
+      const expectedType = resultKeys.get(resultKey);
+      if (!expectedType) {
         warnOnce(
           resultKey,
-          `returned the unknown key '${resultKey}', which was ignored. The known keys are ${Object.keys(
-            resultKeys,
-          )
+          `returned the unknown key '${resultKey}', which was ignored. The known keys are ${[
+            ...resultKeys.keys(),
+          ]
             .map((key) => `'${key}'`)
             .join(", ")}.`,
         );
@@ -260,7 +267,6 @@ export function makeUiUpdateResultCheck(
 
       if (typeof updates !== "object" || updates === null) continue;
 
-      const expectedType = resultKeys[resultKey];
       for (const elementId of Object.keys(updates)) {
         const type = elementTypes.get(elementId);
         if (type === expectedType) continue;
