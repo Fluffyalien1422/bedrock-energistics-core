@@ -85,7 +85,7 @@ bec.registerStandaloneUi({
   description: {
     id: "example:journal",
     entityTypeId: "example:journal_ui",
-    // Redraw once a second. A button press always redraws straight away.
+    // Redraw once a second. A button press always redraws too.
     updateInterval: 20,
     ui: {
       elements: {
@@ -121,7 +121,7 @@ See {@link StandaloneUiDefinition} for every option.
 
 ## Updating Elements
 
-While the UI is open, it is redrawn every `updateInterval` ticks (4 by default), and straight after a button is pressed, the same as a machine UI. Since `updateUi` can then run before `onButtonPressed` finishes, make any change the UI should show before the event's first `await`. Each redraw calls `updateUi`, which returns the state of the UI's progress indicators and buttons, keyed by element ID. See {@link StandaloneUiUpdateUiHandlerRes}.
+While the UI is open, it is redrawn every `updateInterval` ticks (4 by default), and after a button is pressed, once `onButtonPressed` has finished, the same as a machine UI. Each redraw calls `updateUi`, which returns the state of the UI's progress indicators and buttons, keyed by element ID. See {@link StandaloneUiUpdateUiHandlerRes}.
 
 A UI whose content only changes when a button is pressed can use a long interval. That keeps the `updateUi` result, which can be large for a UI full of text, from being sent over IPC more often than it needs to be.
 

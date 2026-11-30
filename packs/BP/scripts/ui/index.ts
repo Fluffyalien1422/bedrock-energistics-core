@@ -68,9 +68,8 @@ const entitiesUpdatingUi = new Set<string>();
 
 /**
  * Ids of the entities whose UI should be redrawn as soon as possible, whatever
- * its interval: a button was pressed, or a redraw was asked for while another
- * was still in progress. A press found by the per-tick check is redrawn in the
- * same tick, since the check runs just before the requests are read.
+ * its interval: a button was pressed (see {@link redrawAfterPress}), or a
+ * redraw was asked for while another was still in progress.
  */
 const redrawRequests = new Set<string>();
 
@@ -125,6 +124,33 @@ function redrawUi(entityId: string, render: () => Promise<void>): void {
       entitiesUpdatingUi.delete(entityId);
     }
   })();
+}
+
+/**
+ * Redraws a UI once the `onButtonPressed` event for a press on it has
+ * finished, so that the redraw shows whatever the event changed.
+ * @remarks
+ * The event's callback runs in the add-on that registered the UI, so it may
+ * be several ticks before it finishes. The button itself was already put back
+ * when the press was found. If the callback takes longer than the IPC timeout,
+ * the UI is redrawn then, and anything it changes afterwards shows at the next
+ * interval redraw.
+ * @param isStillOpen Whether the UI is still open, and not since reopened, so
+ * a closed UI isn't left with a redraw request.
+ */
+function redrawAfterPress(
+  entityId: string,
+  event: Promise<unknown>,
+  isStillOpen: () => boolean,
+): void {
+  void event
+    .catch(() => {
+      // A timeout, or an error the add-on's callback threw, which its IPC
+      // router has logged. Either way the press is over.
+    })
+    .finally(() => {
+      if (isStillOpen()) redrawRequests.add(entityId);
+    });
 }
 
 /**
@@ -223,19 +249,28 @@ function checkButtonPresses(
 
 function onMachineButtonPressed(
   definition: InternalRegisteredMachine,
-  entity: Entity,
+  ui: OpenMachineUi,
   presser: Player,
   elementId: string,
 ): void {
-  if (definition.hasCallback("onButtonPressed")) {
+  const { entity } = ui;
+  if (!definition.hasCallback("onButtonPressed")) {
+    redrawRequests.add(entity.id);
+    return;
+  }
+
+  redrawAfterPress(
+    entity.id,
     definition.callOnButtonPressedEvent(
       { ...Vector3Utils.floor(entity.location), dimension: entity.dimension },
       entity.id,
       presser.id,
       elementId,
-    );
-  }
-  redrawRequests.add(entity.id);
+    ),
+    () =>
+      entity.isValid &&
+      openMachineUis.get(getMachineEntityBlockUniqueId(entity)) === ui,
+  );
 }
 
 function checkMachineButtonPresses(
@@ -249,7 +284,7 @@ function checkMachineButtonPresses(
     ui.viewers,
     definition.uiElements,
     (elementId, presser) => {
-      onMachineButtonPressed(definition, ui.entity, presser, elementId);
+      onMachineButtonPressed(definition, ui, presser, elementId);
     },
   );
 }
@@ -353,7 +388,7 @@ async function renderMachineUi(
           buttons[id],
           elementDescription,
           (presser) => {
-            onMachineButtonPressed(definition, entity, presser, id);
+            onMachineButtonPressed(definition, ui, presser, id);
           },
         );
         break;
@@ -497,10 +532,16 @@ function onStandaloneButtonPressed(
   presser: Player,
 ): void {
   const { definition, entity } = session;
-  if (definition.hasCallback("onButtonPressed")) {
-    definition.callOnButtonPressedEvent(entity.id, presser.id, elementId);
+  if (!definition.hasCallback("onButtonPressed")) {
+    redrawRequests.add(entity.id);
+    return;
   }
-  redrawRequests.add(entity.id);
+
+  redrawAfterPress(
+    entity.id,
+    definition.callOnButtonPressedEvent(entity.id, presser.id, elementId),
+    () => openStandaloneUis.get(entity.id) === session,
+  );
 }
 
 function checkStandaloneButtonPresses(session: OpenStandaloneUi): void {

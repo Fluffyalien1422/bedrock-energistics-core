@@ -16,7 +16,7 @@ import {
   IpcStandaloneUiOnButtonPressedPayload,
   RegisteredStandaloneUiData,
 } from "@/public_api/src/standalone_ui_registry_internal";
-import { ipcInvoke, ipcSend } from "./ipc_wrapper";
+import { ipcInvoke } from "./ipc_wrapper";
 import { logWarn, raise, raisePublic } from "./log";
 import { getMachineIdFromEntityId } from "./machine_registry";
 
@@ -57,11 +57,19 @@ export class InternalRegisteredStandaloneUi extends RegisteredStandaloneUi {
     ) as Promise<StandaloneUiUpdateUiHandlerRes>;
   }
 
+  /**
+   * Calls the add-on's `onButtonPressed` event, and resolves once its callback
+   * has finished, so the UI can be redrawn with whatever it changed.
+   * @remarks
+   * Rejects if the callback takes longer than an IPC invoke's 20-tick timeout.
+   * An add-on built against an API older than 0.14.0 answers straight away,
+   * without waiting for its callback.
+   */
   callOnButtonPressedEvent(
     entityId: string,
     playerId: string,
     buttonElementId: string,
-  ): void {
+  ): Promise<unknown> {
     if (!this.data.onButtonPressedEvent) {
       raise(
         "Trying to call the 'onButtonPressed' event but it is not defined.",
@@ -74,7 +82,7 @@ export class InternalRegisteredStandaloneUi extends RegisteredStandaloneUi {
       elementId: buttonElementId,
     };
 
-    ipcSend(this.data.onButtonPressedEvent, payload);
+    return ipcInvoke(this.data.onButtonPressedEvent, payload);
   }
 
   /**

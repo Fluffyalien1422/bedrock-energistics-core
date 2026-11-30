@@ -315,8 +315,9 @@ export interface MachineDefinitionDescription {
    * a positive integer.
    * @beta
    * @remarks
-   * A button press always redraws the UI straight away, whatever this is set
-   * to. Item slots are synced every 4 ticks regardless.
+   * A button press always redraws the UI, once `onButtonPressed` has
+   * finished, whatever this is set to. Item slots are synced every 4 ticks
+   * regardless.
    * @default 4
    */
   updateInterval?: number;
@@ -413,9 +414,10 @@ export interface MachineDefinitionEvents {
    * Called after a UI button has been pressed.
    * @beta
    * @remarks
-   * The UI is redrawn straight after this event is sent, and its `updateUi`
-   * handler can run before this callback finishes. Make any change the UI
-   * should show before the callback's first `await`.
+   * The UI is redrawn once this callback has finished, so the redraw shows
+   * whatever it changed, including after an `await`. If the callback takes
+   * longer than 20 ticks, the UI is redrawn then instead, and anything it
+   * changes afterwards shows at the next interval redraw.
    * @see {@link UiButtonElementDefinition}.
    */
   onButtonPressed?: MachineEventCallback<MachineOnButtonPressedEventArg>;

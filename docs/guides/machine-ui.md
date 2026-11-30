@@ -114,7 +114,7 @@ See {@link UiElementDefinition} for every element type and the options each one 
 
 ## Updating Elements
 
-While a player has a machine's UI open, its elements are redrawn every `description.updateInterval` ticks (4 by default), and straight after a button is pressed. To make an element reflect the machine's state, give your machine definition an `updateUi` handler. It is called on each redraw and returns the state of the machine's storage bars, progress indicators, and buttons, keyed by element ID.
+While a player has a machine's UI open, its elements are redrawn every `description.updateInterval` ticks (4 by default), and after a button is pressed. To make an element reflect the machine's state, give your machine definition an `updateUi` handler. It is called on each redraw and returns the state of the machine's storage bars, progress indicators, and buttons, keyed by element ID.
 
 ```js
 handlers: {
@@ -178,7 +178,7 @@ If a slot has to accept any item at all, use a persistent entity and access its 
 
 ## Buttons
 
-A button is one slot holding an item the player can "press". A container has no click event, so a press is inferred from the player changing the slot, usually by picking the item up. Buttons are checked every tick. On a press the item is put straight back, the machine's `onButtonPressed` event is called with the element ID and the ID of the player who pressed it, and the UI is redrawn straight away. Since `updateUi` can then run before `onButtonPressed` finishes, make any change the UI should show before the event's first `await`.
+A button is one slot holding an item the player can "press". A container has no click event, so a press is inferred from the player changing the slot, usually by picking the item up. Buttons are checked every tick. On a press the item is put straight back and the machine's `onButtonPressed` event is called with the element ID and the ID of the player who pressed it. Once the event's callback has finished, the UI is redrawn, so the redraw shows whatever the callback changed. A callback that takes longer than 20 ticks gets its redraw then instead, and anything it changes afterwards shows at the next interval redraw.
 
 ```js
 events: {

@@ -112,12 +112,20 @@ export class InternalRegisteredMachine extends RegisteredMachine {
     ipcSend(this.data.networkStatEvent, payload);
   }
 
+  /**
+   * Calls the add-on's `onButtonPressed` event, and resolves once its callback
+   * has finished, so the UI can be redrawn with whatever it changed.
+   * @remarks
+   * Rejects if the callback takes longer than an IPC invoke's 20-tick timeout.
+   * An add-on built against an API older than 0.14.0 answers straight away,
+   * without waiting for its callback.
+   */
   callOnButtonPressedEvent(
     blockLocation: DimensionLocation,
     entityId: string,
     playerId: string,
     buttonElementId: string,
-  ): void {
+  ): Promise<unknown> {
     if (!this.data.onButtonPressedEvent) {
       raise(
         "Trying to call the 'onButtonPressed' event but it is not defined.",
@@ -131,7 +139,7 @@ export class InternalRegisteredMachine extends RegisteredMachine {
       elementId: buttonElementId,
     };
 
-    ipcSend(this.data.onButtonPressedEvent, payload);
+    return ipcInvoke(this.data.onButtonPressedEvent, payload);
   }
 
   callOnStorageSetEvent(
