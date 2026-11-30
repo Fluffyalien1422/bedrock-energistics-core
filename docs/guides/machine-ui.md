@@ -13,9 +13,11 @@ Under the hood, a machine UI is the container of the machine's entity, so every 
 
 ## Slots
 
-A storage bar takes up four slots by default. Every other element takes up one. Two rules follow from that:
+A storage bar takes up four slots by default. Every other element takes up one. A few rules follow from that:
 
-- The machine entity's `minecraft:inventory` must be large enough for every element.
+- No two elements can use the same slot. {@link registerMachine} throws if they do.
+- The machine entity's `minecraft:inventory` must be large enough for every element. An element that doesn't fit isn't drawn, and the first time the UI is opened a warning is logged to the content log.
+- Unless the machine has a [persistent entity](persistent-entities.md), give the inventory exactly as many slots as the elements use. A slot no element uses holds whatever a player puts in it, and the content log warns about it.
 - The indices in your machine definition must match the indices in your JSON UI. A `storageBar` with `startIndex: 4` needs a JSON UI storage bar with `"$start_index": 4`.
 
 ## JSON UI

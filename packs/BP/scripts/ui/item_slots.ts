@@ -27,7 +27,11 @@ import {
   getMachineIdFromEntityId,
   InternalRegisteredMachine,
 } from "../machine_registry";
-import { getUiContainer, openMachineUis } from "./open_uis";
+import {
+  getUiContainer,
+  isUiElementInContainer,
+  openMachineUis,
+} from "./open_uis";
 import { clearUiItemsFromPlayer } from "./ui_items";
 
 /**
@@ -165,6 +169,7 @@ export function showItemSlotChange(block: Block, slotId: string): void {
 
   const inventory = getUiContainer(ui.entity);
   if (!inventory) return;
+  if (!isUiElementInContainer(element, inventory)) return;
 
   pushItemSlotToContainer(block, inventory, slotId, element);
 }
@@ -214,6 +219,7 @@ export function updateItemSlots(
 
   for (const [id, options] of definition.uiElements) {
     if (options.type !== "itemSlot") continue;
+    if (!isUiElementInContainer(options, inventory)) continue;
 
     if (init) {
       pushItemSlotToContainer(block, inventory, id, options);

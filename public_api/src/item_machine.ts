@@ -159,10 +159,16 @@ export class ItemMachine {
       slot: this.containerSlotJson,
     };
 
-    const ioData = await ipcInvoke<Required<ItemMachineGetIoHandlerRes>>(
+    const ioData = await ipcInvoke<Required<ItemMachineGetIoHandlerRes> | null>(
       BecIpcListener.GetItemMachineIo,
       payload,
     );
+
+    // An unexpected error in the core pack is logged there and answered with
+    // `null`. Accepting nothing is the safe answer.
+    if (!ioData) {
+      return IoCapabilities.accepting([], []);
+    }
 
     if (ioData.acceptsAny) {
       return IoCapabilities.acceptingAny();

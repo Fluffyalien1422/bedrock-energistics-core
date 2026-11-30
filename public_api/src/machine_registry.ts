@@ -26,8 +26,21 @@ import { UiElements } from "./ui_elements.js";
 import { MachineNetwork } from "./network.js";
 import {
   DEFAULT_UI_UPDATE_INTERVAL,
+  MACHINE_UI_UPDATE_RESULT_KEYS,
+  makeUiUpdateResultCheck,
+  validateUiElements,
   validateUiUpdateInterval,
 } from "./ui_internal.js";
+
+/**
+ * The UI element types a machine supports.
+ */
+const MACHINE_UI_ELEMENT_TYPES = [
+  "storageBar",
+  "itemSlot",
+  "progressIndicator",
+  "button",
+] as const;
 
 /**
  * value should be `undefined` if the machine does not exist
@@ -202,20 +215,26 @@ export class RegisteredMachine {
  * Registers a machine. This function should be called in the `worldLoad` after event.
  * @beta
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidState} if registration has been closed, or if this package has not been initialized (see {@link init}).
- * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidArgument} if `updateInterval` isn't a positive integer.
+ * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidArgument} if `updateInterval` isn't a positive integer, or if a UI element is invalid: two elements use the same slot, a slot index or size isn't valid, or a custom progress indicator has no frames.
  */
 export function registerMachine(definition: MachineDefinition): void {
+  const registering = `machine '${definition.description.id}'`;
+
   if (!isRegistrationOpen()) {
     raisePublic(
       PublicErrorType.InvalidState,
-      `Attempted to register machine '${definition.description.id}' after registration was closed.`,
+      `Attempted to register ${registering} after registration was closed.`,
     );
   }
 
-  validateUiUpdateInterval(
-    definition.description.updateInterval,
-    `machine '${definition.description.id}'`,
-  );
+  validateUiUpdateInterval(definition.description.updateInterval, registering);
+  if (definition.description.ui) {
+    validateUiElements(
+      definition.description.ui.elements,
+      registering,
+      MACHINE_UI_ELEMENT_TYPES,
+    );
+  }
 
   // Fail before any listener is registered or the machine is recorded locally,
   // rather than partway through, if the library hasn't been initialized.
@@ -229,14 +248,21 @@ export function registerMachine(definition: MachineDefinition): void {
     );
 
     const callback = definition.handlers.updateUi.bind(null);
+    const checkResult = makeUiUpdateResultCheck(
+      definition.description.ui?.elements,
+      MACHINE_UI_UPDATE_RESULT_KEYS,
+      registering,
+    );
 
-    registerOrOverrideIpcListener(updateUiEvent, (payload) => {
+    registerOrOverrideIpcListener(updateUiEvent, async (payload) => {
       const data = payload as IpcMachineUpdateUiHandlerArg;
 
-      return callback({
+      const result = await callback({
         blockLocation: deserializeDimensionLocation(data.blockLocation),
         entityId: data.entityId,
       });
+      checkResult(result);
+      return result;
     });
   }
 
@@ -269,9 +295,11 @@ export function registerMachine(definition: MachineDefinition): void {
 
     const callback = definition.events.onButtonPressed.bind(null);
 
-    registerOrOverrideIpcListener(onButtonPressedEvent, (payload) => {
+    // Awaited, like the other events, so that the IPC layer logs an error the
+    // callback rejects with, instead of it going unhandled.
+    registerOrOverrideIpcListener(onButtonPressedEvent, async (payload) => {
       const data = payload as IpcOnButtonPressedPayload;
-      void callback({
+      await callback({
         blockLocation: deserializeDimensionLocation(data.blockLocation),
         playerId: data.playerId,
         entityId: data.entityId,
@@ -290,10 +318,10 @@ export function registerMachine(definition: MachineDefinition): void {
 
     const callback = definition.events.onNetworkAllocationCompleted.bind(null);
 
-    registerOrOverrideIpcListener(networkStatEvent, (payload) => {
+    registerOrOverrideIpcListener(networkStatEvent, async (payload) => {
       const data = payload as IpcNetworkStatsEventArg;
 
-      void callback({
+      await callback({
         blockLocation: deserializeDimensionLocation(data.blockLocation),
         // @ts-expect-error internal use of @internal private method
         network: MachineNetwork.fromDataPayload(data.network),
@@ -313,9 +341,9 @@ export function registerMachine(definition: MachineDefinition): void {
 
     const callback = definition.events.onStorageSet.bind(null);
 
-    registerOrOverrideIpcListener(onStorageSetEvent, (payload) => {
+    registerOrOverrideIpcListener(onStorageSetEvent, async (payload) => {
       const data = payload as IpcMachineOnStorageSetEventArg;
-      void callback({
+      await callback({
         blockLocation: deserializeDimensionLocation(data.blockLocation),
         type: data.type,
         value: data.value,

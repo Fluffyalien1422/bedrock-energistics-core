@@ -55,7 +55,7 @@ export function getMachineStorage(
  * @param value The new value. Must be a non-negative integer.
  * @param callOnStorageSet Whether to call the `onStorageSet` event on the machine, if applicable.
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidObject} if the block is not valid.
- * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidArgument} if the new value is negative.
+ * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidArgument} if the new value isn't a non-negative integer.
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.NotRegistered} if the storage type does not exist, or if the block is not registered as a machine.
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidState} if this package has not been initialized (see {@link init}).
  */
@@ -73,6 +73,16 @@ export async function setMachineStorage(
   // event on machines directly, without routing through Bedrock Energistics Core.
   // This also allows the local machine registry cache to be used, avoiding any
   // IPC calls for machines that don't have the 'onStorageSet' event.
+
+  // Checked here only, not in the shared validation: the add-on's own writes
+  // carry amounts that add-ons passed to `generate` and returned from
+  // `receive`, and a non-integer there must not stop a network allocating.
+  if (!Number.isInteger(value)) {
+    raisePublic(
+      PublicErrorType.InvalidArgument,
+      `Failed to set machine storage of type '${type}' to ${String(value)}. The value must be a non-negative integer.`,
+    );
+  }
 
   const objective = resolveMachineStorageWrite(block, type, value);
 

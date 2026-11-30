@@ -20,7 +20,7 @@ A standalone UI entity needs:
 - the `fluffyalien_energisticscore:standalone_ui_entity` type family, and not the machine entity one
 - a collision box, so the player can interact with it
 
-Give the inventory exactly as many slots as the elements use. An empty slot is one a player can put their own items into, and those items are lost when the entity is removed.
+Give the inventory exactly as many slots as the elements use. An empty slot is one a player can put their own items into, and those items are lost when the entity is removed. The first time the UI is opened, the content log warns about an inventory that is too small or has unused slots. As with a machine, no two elements can use the same slot.
 
 Each entity type can belong to only one standalone UI. Bedrock Energistics Core tracks one player per entity, the last one to open it, so give each player their own entity if the UI's content depends on the player. Taming the entity to that player and setting `restrict_to_owner` on its inventory stops anyone else from opening it.
 

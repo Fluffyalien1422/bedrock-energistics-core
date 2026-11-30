@@ -26,7 +26,7 @@ import {
 } from "@/public_api/src";
 import { getMachineEntityBlockUniqueId } from "@/public_api/src/machine_data_internal";
 import { STANDALONE_UI_ENTITY_FAMILY } from "@/public_api/src/standalone_ui_registry_internal";
-import { raise, raisePublic } from "../log";
+import { logWarn, raise, raisePublic } from "../log";
 import {
   getMachineIdFromEntityId,
   InternalRegisteredMachine,
@@ -35,7 +35,9 @@ import { InternalRegisteredStandaloneUi } from "../standalone_ui_registry";
 import { checkButtonPress, forgetDrawnButtons, handleButton } from "./buttons";
 import { openMachineUi, updateItemSlots } from "./item_slots";
 import {
+  checkUiContainerSize,
   getUiContainer,
+  isUiElementInContainer,
   OpenStandaloneUi,
   openMachineUis,
   openStandaloneUis,
@@ -70,12 +72,19 @@ const entitiesUpdatingUi = new Set<string>();
 const redrawRequests = new Set<string>();
 
 /**
+ * Ids of the entities whose UI has thrown during a tick since it was opened.
+ * @see {@link tickUiSafely}
+ */
+const failedUiEntities = new Set<string>();
+
+/**
  * Forgets everything kept about an entity's UI. Call this when the UI opens or
  * stops being tracked.
  */
 function forgetUi(entityId: string): void {
   forgetDrawnButtons(entityId);
   redrawRequests.delete(entityId);
+  failedUiEntities.delete(entityId);
 }
 
 /**
@@ -194,6 +203,7 @@ function checkButtonPresses(
 
   for (const [id, element] of elements) {
     if (element.type !== "button") continue;
+    if (!isUiElementInContainer(element, inventory)) continue;
     checkButtonPress(inventory, entity.id, element.index, player, () => {
       onPress(id);
     });
@@ -293,6 +303,8 @@ async function renderMachineUi(
   if (!inventory) return;
 
   for (const [id, options] of definition.uiElements) {
+    if (!isUiElementInContainer(options, inventory)) continue;
+
     const elementDescription = `the '${id}' element of '${definition.id}'`;
 
     switch (options.type) {
@@ -359,10 +371,21 @@ world.afterEvents.entityContainerOpened.subscribe(
       );
     }
 
+    const definition = InternalRegisteredMachine.forceGetInternal(machineId);
+    const container = getUiContainer(entity);
+    if (container && definition.uiElements) {
+      checkUiContainerSize(
+        entity,
+        container,
+        definition.uiElements,
+        !definition.persistentEntity,
+        `the machine '${definition.id}'`,
+      );
+    }
+
     openMachineUi(entity, player);
     forgetUi(entity.id);
 
-    const definition = InternalRegisteredMachine.forceGetInternal(machineId);
     redrawUi(entity.id, () => renderMachineUi(definition, entity, player));
   },
   {
@@ -417,33 +440,39 @@ world.afterEvents.entityContainerClosed.subscribe(
 
 function tickMachineUis(): void {
   for (const [uid, { entity, player }] of openMachineUis) {
-    // entityContainerClosed handles the common case, but the entity may despawn
-    // (non-persistent machines) or the player may leave while the UI is open, so
-    // drop any stale entries here as well.
-    if (
-      !entity.isValid ||
-      !player.isValid ||
-      entity.hasTag(MACHINE_ENTITY_NO_UPDATE_UI_TAG)
-    ) {
-      openMachineUis.delete(uid);
-      forgetUi(entity.id);
-      continue;
-    }
-
-    const machineId = getMachineIdFromEntityId(entity.typeId)!;
-    const definition = InternalRegisteredMachine.forceGetInternal(machineId);
-
-    checkMachineButtonPresses(definition, entity, player);
-
-    if (system.currentTick % ITEM_SLOT_SYNC_INTERVAL === 0) {
-      updateItemSlots(entity, player, false);
-    }
-
-    const requested = redrawRequests.delete(entity.id);
-    if (!requested && !isRedrawDue(definition.updateInterval)) continue;
-
-    redrawUi(entity.id, () => renderMachineUi(definition, entity, player));
+    tickUiSafely(entity, () => {
+      tickMachineUi(uid, entity, player);
+    });
   }
+}
+
+function tickMachineUi(uid: string, entity: Entity, player: Player): void {
+  // entityContainerClosed handles the common case, but the entity may despawn
+  // (non-persistent machines) or the player may leave while the UI is open, so
+  // drop any stale entries here as well.
+  if (
+    !entity.isValid ||
+    !player.isValid ||
+    entity.hasTag(MACHINE_ENTITY_NO_UPDATE_UI_TAG)
+  ) {
+    openMachineUis.delete(uid);
+    forgetUi(entity.id);
+    return;
+  }
+
+  const machineId = getMachineIdFromEntityId(entity.typeId)!;
+  const definition = InternalRegisteredMachine.forceGetInternal(machineId);
+
+  checkMachineButtonPresses(definition, entity, player);
+
+  if (system.currentTick % ITEM_SLOT_SYNC_INTERVAL === 0) {
+    updateItemSlots(entity, player, false);
+  }
+
+  const requested = redrawRequests.delete(entity.id);
+  if (!requested && !isRedrawDue(definition.updateInterval)) return;
+
+  redrawUi(entity.id, () => renderMachineUi(definition, entity, player));
 }
 
 // -- standalone UIs --
@@ -496,6 +525,8 @@ async function renderStandaloneUi(session: OpenStandaloneUi): Promise<void> {
   if (!inventory) return;
 
   for (const [id, options] of definition.uiElements) {
+    if (!isUiElementInContainer(options, inventory)) continue;
+
     const elementDescription = `the '${id}' element of the standalone UI '${definition.id}'`;
 
     switch (options.type) {
@@ -544,6 +575,17 @@ world.afterEvents.entityContainerOpened.subscribe(
       );
     }
 
+    const container = getUiContainer(entity);
+    if (container) {
+      checkUiContainerSize(
+        entity,
+        container,
+        definition.uiElements,
+        true,
+        `the standalone UI '${definition.id}'`,
+      );
+    }
+
     const session: OpenStandaloneUi = { entity, player, definition };
     openStandaloneUis.set(entity.id, session);
     forgetUi(entity.id);
@@ -584,26 +626,51 @@ world.afterEvents.entityContainerClosed.subscribe(
 
 function tickStandaloneUis(): void {
   for (const [entityId, session] of openStandaloneUis) {
-    const { entity, player, definition } = session;
-
-    // entityContainerClosed handles the common case, but the player may leave
-    // while the UI is open, so drop any stale entries here as well.
-    if (!entity.isValid || !player.isValid) {
-      openStandaloneUis.delete(entityId);
-      forgetUi(entityId);
-      continue;
-    }
-
-    checkStandaloneButtonPresses(session);
-
-    const requested = redrawRequests.delete(entityId);
-    if (!requested && !isRedrawDue(definition.updateInterval)) continue;
-
-    redrawUi(entityId, () => renderStandaloneUi(session));
+    tickUiSafely(session.entity, () => {
+      tickStandaloneUi(entityId, session);
+    });
   }
 }
 
+function tickStandaloneUi(entityId: string, session: OpenStandaloneUi): void {
+  const { entity, player, definition } = session;
+
+  // entityContainerClosed handles the common case, but the player may leave
+  // while the UI is open, so drop any stale entries here as well.
+  if (!entity.isValid || !player.isValid) {
+    openStandaloneUis.delete(entityId);
+    forgetUi(entityId);
+    return;
+  }
+
+  checkStandaloneButtonPresses(session);
+
+  const requested = redrawRequests.delete(entityId);
+  if (!requested && !isRedrawDue(definition.updateInterval)) return;
+
+  redrawUi(entityId, () => renderStandaloneUi(session));
+}
+
 // -- end standalone UIs --
+
+/**
+ * Runs one UI's work for this tick. An error is logged, once per opening of
+ * the UI, rather than thrown.
+ * @remarks
+ * Every open UI is ticked from one interval callback, so an error escaping one
+ * UI's tick would stop every UI after it from updating that tick too.
+ */
+function tickUiSafely(entity: Entity, tick: () => void): void {
+  try {
+    tick();
+  } catch (e) {
+    if (failedUiEntities.has(entity.id)) return;
+    failedUiEntities.add(entity.id);
+    logWarn(
+      `Failed to update the UI of the entity '${entity.isValid ? entity.typeId : entity.id}': ${String(e)}`,
+    );
+  }
+}
 
 system.runInterval(() => {
   tickMachineUis();

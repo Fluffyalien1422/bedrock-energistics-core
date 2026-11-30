@@ -195,12 +195,12 @@ export function registerItemMachine(definition: ItemMachineDefinition): void {
 
     const callback = definition.events.onStorageSet.bind(null);
 
-    registerOrOverrideIpcListener(onStorageSetEvent, (payloadRaw) => {
+    registerOrOverrideIpcListener(onStorageSetEvent, async (payloadRaw) => {
       const payload = payloadRaw as ItemMachineOnStorageSetPayload;
 
       const serializableSlot = SerializableContainerSlot.fromJson(payload.slot);
 
-      void callback({
+      await callback({
         itemMachine: new ItemMachine(
           serializableSlot.inventory,
           serializableSlot.slot,

@@ -21,8 +21,16 @@ import {
 } from "./standalone_ui_registry_types.js";
 import {
   DEFAULT_UI_UPDATE_INTERVAL,
+  makeUiUpdateResultCheck,
+  STANDALONE_UI_UPDATE_RESULT_KEYS,
+  validateUiElements,
   validateUiUpdateInterval,
 } from "./ui_internal.js";
+
+/**
+ * The UI element types a standalone UI supports.
+ */
+const STANDALONE_UI_ELEMENT_TYPES = ["progressIndicator", "button"] as const;
 
 /**
  * value should be `undefined` if the standalone UI does not exist
@@ -178,28 +186,22 @@ export class RegisteredStandaloneUi {
  * [Standalone UIs](https://fluffyalien1422.github.io/bedrock-energistics-core/api/documents/Guides.Standalone_UIs.html)
  * guide.
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidState} if registration has been closed, or if this package has not been initialized (see {@link init}).
- * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidArgument} if an element is a storage bar or item slot, or if `updateInterval` isn't a positive integer.
+ * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidArgument} if `updateInterval` isn't a positive integer, or if a UI element is invalid: it is a storage bar or item slot (which only machines support), two elements use the same slot, a slot index isn't valid, or a custom progress indicator has no frames.
  */
 export function registerStandaloneUi(definition: StandaloneUiDefinition): void {
   const { id, entityTypeId, ui, updateInterval } = definition.description;
+  const registering = `standalone UI '${id}'`;
 
   if (!isRegistrationOpen()) {
     raisePublic(
       PublicErrorType.InvalidState,
-      `Attempted to register standalone UI '${id}' after registration was closed.`,
+      `Attempted to register ${registering} after registration was closed.`,
     );
   }
 
-  for (const [elementId, element] of Object.entries(ui.elements)) {
-    if (element.type === "storageBar" || element.type === "itemSlot") {
-      raisePublic(
-        PublicErrorType.InvalidArgument,
-        `Failed to register standalone UI '${id}'. The element '${elementId}' is a '${element.type}' element, which only machines support.`,
-      );
-    }
-  }
-
-  validateUiUpdateInterval(updateInterval, `standalone UI '${id}'`);
+  // Storage bars and item slots read a machine block's data.
+  validateUiElements(ui.elements, registering, STANDALONE_UI_ELEMENT_TYPES);
+  validateUiUpdateInterval(updateInterval, registering);
 
   // Fail before any listener is registered or the UI is recorded locally,
   // rather than partway through, if the library hasn't been initialized.
@@ -213,14 +215,21 @@ export function registerStandaloneUi(definition: StandaloneUiDefinition): void {
     );
 
     const callback = definition.handlers.updateUi.bind(null);
+    const checkResult = makeUiUpdateResultCheck(
+      ui.elements,
+      STANDALONE_UI_UPDATE_RESULT_KEYS,
+      registering,
+    );
 
-    registerOrOverrideIpcListener(updateUiEvent, (payload) => {
+    registerOrOverrideIpcListener(updateUiEvent, async (payload) => {
       const data = payload as IpcStandaloneUiCallbackArg;
 
-      return callback({
+      const result = await callback({
         entityId: data.entityId,
         playerId: data.playerId,
       });
+      checkResult(result);
+      return result;
     });
   }
 
@@ -233,9 +242,11 @@ export function registerStandaloneUi(definition: StandaloneUiDefinition): void {
 
     const callback = definition.events.onButtonPressed.bind(null);
 
-    registerOrOverrideIpcListener(onButtonPressedEvent, (payload) => {
+    // Awaited so that the IPC layer logs an error the callback rejects with,
+    // instead of it going unhandled.
+    registerOrOverrideIpcListener(onButtonPressedEvent, async (payload) => {
       const data = payload as IpcStandaloneUiOnButtonPressedPayload;
-      void callback({
+      await callback({
         entityId: data.entityId,
         playerId: data.playerId,
         elementId: data.elementId,

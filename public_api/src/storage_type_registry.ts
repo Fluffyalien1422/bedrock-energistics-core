@@ -1,4 +1,5 @@
 import { BecIpcListener } from "./bec_ipc_listener.js";
+import { getIpcRouter } from "./init.js";
 import { ipcInvoke, ipcSend } from "./ipc_wrapper.js";
 import { raisePublic } from "./log.js";
 import { PublicErrorType } from "./error.js";
@@ -244,6 +245,10 @@ export function registerStorageType(definition: StorageTypeDefinition): void {
       `Failed to register storage type '${definition.id}'. Expected the texture's 'segments' to be a positive integer but got ${segments.toString()}.`,
     );
   }
+
+  // Fail before the storage type is recorded locally, rather than after, if
+  // the library hasn't been initialized.
+  getIpcRouter();
 
   // reconstruct the definition in case the passed `definition` contains unnecessary keys
   const payload: StorageTypeDefinition = {
