@@ -65,7 +65,7 @@ export function returnItemToPlayer(player: Player, item: ItemStack): void {
  * it.
  * @param isTakenItem Tells the item that was in the slot from anything else.
  */
-export function findSlotChanger(
+function findSlotChanger(
   viewers: readonly Player[],
   isTakenItem: (item: ItemStack) => boolean,
 ): Player | undefined {
@@ -87,19 +87,29 @@ export function findSlotChanger(
 }
 
 /**
- * Cleans up after a player changed a UI slot: takes back any UI items they
- * took, and gives back a real item they put in.
- * @param putItem What the player left in the slot, if anything. Ignored if
+ * Cleans up after one of a UI's viewers changed a slot: works out who it was
+ * (see {@link findSlotChanger}), takes back any UI items they took, and gives
+ * them back a real item they put in.
+ * @param viewers The players who have the UI open, in the order they opened
+ * it.
+ * @param isTakenItem Tells the item that was in the slot from anything else.
+ * @param putItem What was left in the slot, if anything. Not given back if
  * it is a UI item.
+ * @returns Who changed the slot, or `undefined` if nobody has the UI open.
  */
 export function reclaimUiSlotChange(
-  changer: Player,
+  viewers: readonly Player[],
+  isTakenItem: (item: ItemStack) => boolean,
   putItem: ItemStack | undefined,
-): void {
+): Player | undefined {
+  const changer = findSlotChanger(viewers, isTakenItem);
+  if (!changer) return undefined;
+
   clearUiItemsFromPlayer(changer);
   if (putItem && !isUiItem(putItem)) {
     returnItemToPlayer(changer, putItem);
   }
+  return changer;
 }
 
 world.afterEvents.entitySpawn.subscribe((e) => {

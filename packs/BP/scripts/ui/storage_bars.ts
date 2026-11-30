@@ -14,7 +14,7 @@ import { logWarn } from "../log";
 import { InternalRegisteredStorageType } from "../storage_type_registry";
 import { tryCreateItemStack } from "../utils/item";
 import { UiViewers } from "./open_uis";
-import { findSlotChanger, reclaimUiSlotChange } from "./ui_items";
+import { reclaimUiSlotChange } from "./ui_items";
 
 /**
  * How many fill levels one slot of a bar has when its texture doesn't say. This
@@ -165,8 +165,7 @@ export function handleBarItems(
       continue;
     }
 
-    const changer = findSlotChanger(viewers, isUiItem);
-    if (changer) reclaimUiSlotChange(changer, inventoryItem);
+    reclaimUiSlotChange(viewers, isUiItem, inventoryItem);
   }
 
   if (type === "_disabled") {

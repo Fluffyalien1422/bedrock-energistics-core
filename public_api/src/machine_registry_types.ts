@@ -323,6 +323,8 @@ export type UiElementDefinitions = Record<string, UiElementDefinition>;
  * elements, so a misspelled element ID, or one of the wrong type, is a
  * compile error in TypeScript. For element definitions whose IDs aren't
  * known, such as a `Record<string, UiElementDefinition>`, this is `string`.
+ * An element whose type isn't known, such as one returned by a helper typed
+ * as `UiElementDefinition`, counts as every type.
  */
 export type UiElementIds<
   TElements extends UiElementDefinitions,
@@ -330,7 +332,9 @@ export type UiElementIds<
 > = string extends keyof TElements
   ? string
   : {
-      [TId in keyof TElements & string]: TElements[TId]["type"] extends TType
+      // TType is a single type, so this checks whether the element can be
+      // one, which is what lets an element typed as the whole union through.
+      [TId in keyof TElements & string]: TType extends TElements[TId]["type"]
         ? TId
         : never;
     }[keyof TElements & string];

@@ -2,9 +2,8 @@
  * A UI is the container of its backing entity: a machine's entity (see
  * machine.ts), or the entity of a standalone UI that a dependent add-on spawns.
  * Each UI element (storage bar, item slot, progress indicator, button, text)
- * occupies
- * one or more container slots and is (re)rendered from the current state on
- * every UI update. Filler slots hold tagged "UI items" so real items placed by
+ * occupies one or more container slots and is (re)rendered from the current
+ * state on every UI update. Filler slots hold tagged "UI items" so real items placed by
  * the player can be told apart and removed.
  *
  * This module drives that: it tracks which UIs are open, redraws them on an
@@ -77,10 +76,25 @@ const entitiesUpdatingUi = new Set<string>();
 const redrawRequests = new Set<string>();
 
 /**
- * Ids of the entities whose UI has thrown during a tick since it was opened.
- * @see {@link tickUiSafely}
+ * Ids of the entities whose UI has failed to update since it was opened.
+ * @see {@link logUiErrorOnce}
  */
 const failedUiEntities = new Set<string>();
+
+/**
+ * Logs an error from updating an entity's UI, the first time one happens
+ * since the UI was opened.
+ * @remarks
+ * A UI is updated every few ticks, so an error that doesn't go away would
+ * otherwise fill the content log.
+ */
+function logUiErrorOnce(entity: Entity, error: unknown): void {
+  if (failedUiEntities.has(entity.id)) return;
+  failedUiEntities.add(entity.id);
+  logWarn(
+    `Failed to update the UI of the entity '${entity.isValid ? entity.typeId : entity.id}': ${String(error)}`,
+  );
+}
 
 /**
  * Forgets everything kept about an entity's UI. Call this when the UI opens or
@@ -112,8 +126,12 @@ function isRedrawDue(updateInterval: number): boolean {
  *
  * Item slots, the one part of the UI a player can write to, are not drawn at
  * all - see {@link updateItemSlots}.
+ *
+ * An error, such as an `updateUi` handler timing out, is logged with
+ * {@link logUiErrorOnce}.
  */
-function redrawUi(entityId: string, render: () => Promise<void>): void {
+function redrawUi(entity: Entity, render: () => Promise<void>): void {
+  const entityId = entity.id;
   if (entitiesUpdatingUi.has(entityId)) {
     redrawRequests.add(entityId);
     return;
@@ -123,6 +141,8 @@ function redrawUi(entityId: string, render: () => Promise<void>): void {
   void (async (): Promise<void> => {
     try {
       await render();
+    } catch (e) {
+      logUiErrorOnce(entity, e);
     } finally {
       entitiesUpdatingUi.delete(entityId);
     }
@@ -148,8 +168,9 @@ function redrawAfterPress(
 ): void {
   void event
     .catch(() => {
-      // A timeout, or an error the add-on's callback threw, which its IPC
-      // router has logged. Either way the press is over.
+      // Only a timeout gets here: an error the add-on's callback throws is
+      // logged by its IPC router, which still answers. Either way the press
+      // is over.
     })
     .finally(() => {
       if (isStillOpen()) redrawRequests.add(entityId);
@@ -326,10 +347,10 @@ function checkMachineButtonPresses(
 }
 
 /**
- * Redraws a machine's storage bars, progress indicators and buttons into its
- * entity container. Calls the machine's optional `updateUi` handler (over IPC)
- * for dynamic per-element options, then dispatches each configured element to
- * its handler.
+ * Redraws a machine's storage bars, progress indicators, buttons and text into
+ * its entity container. Calls the machine's optional `updateUi` handler (over
+ * IPC) for dynamic per-element options, then dispatches each configured
+ * element to its handler.
  * @remarks
  * Start this with {@link redrawUi}, so that concurrent redraws of the same
  * entity are prevented.
@@ -475,7 +496,7 @@ world.afterEvents.entityContainerOpened.subscribe(
     if (!isFirstViewer) return;
 
     forgetUi(entity.id);
-    redrawUi(entity.id, () => renderMachineUi(definition, ui));
+    redrawUi(entity, () => renderMachineUi(definition, ui));
   },
   {
     entityFilter: {
@@ -566,7 +587,7 @@ function tickMachineUi(uid: string, ui: OpenMachineUi): void {
   const requested = redrawRequests.delete(entity.id);
   if (!requested && !isRedrawDue(definition.updateInterval)) return;
 
-  redrawUi(entity.id, () => renderMachineUi(definition, ui));
+  redrawUi(entity, () => renderMachineUi(definition, ui));
 }
 
 // -- standalone UIs --
@@ -601,8 +622,8 @@ function checkStandaloneButtonPresses(session: OpenStandaloneUi): void {
 }
 
 /**
- * Redraws a standalone UI's progress indicators and buttons into its entity
- * container, with the options from its `updateUi` handler (over IPC).
+ * Redraws a standalone UI's progress indicators, buttons and text into its
+ * entity container, with the options from its `updateUi` handler (over IPC).
  * @remarks
  * Start this with {@link redrawUi}, so that concurrent redraws of the same
  * entity are prevented.
@@ -718,7 +739,7 @@ world.afterEvents.entityContainerOpened.subscribe(
     openStandaloneUis.set(entity.id, newSession);
     forgetUi(entity.id);
 
-    redrawUi(entity.id, () => renderStandaloneUi(newSession));
+    redrawUi(entity, () => renderStandaloneUi(newSession));
   },
   {
     accessSourceFilter: {
@@ -769,14 +790,14 @@ function tickStandaloneUi(entityId: string, session: OpenStandaloneUi): void {
   const requested = redrawRequests.delete(entityId);
   if (!requested && !isRedrawDue(definition.updateInterval)) return;
 
-  redrawUi(entityId, () => renderStandaloneUi(session));
+  redrawUi(entity, () => renderStandaloneUi(session));
 }
 
 // -- end standalone UIs --
 
 /**
- * Runs one UI's work for this tick. An error is logged, once per opening of
- * the UI, rather than thrown.
+ * Runs one UI's work for this tick. An error is logged with
+ * {@link logUiErrorOnce} rather than thrown.
  * @remarks
  * Every open UI is ticked from one interval callback, so an error escaping one
  * UI's tick would stop every UI after it from updating that tick too.
@@ -785,11 +806,7 @@ function tickUiSafely(entity: Entity, tick: () => void): void {
   try {
     tick();
   } catch (e) {
-    if (failedUiEntities.has(entity.id)) return;
-    failedUiEntities.add(entity.id);
-    logWarn(
-      `Failed to update the UI of the entity '${entity.isValid ? entity.typeId : entity.id}': ${String(e)}`,
-    );
+    logUiErrorOnce(entity, e);
   }
 }
 

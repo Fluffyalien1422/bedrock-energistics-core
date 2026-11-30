@@ -14,11 +14,7 @@ import { isUiItem } from "../data";
 import { logWarn } from "../log";
 import { tryCreateItemStack } from "../utils/item";
 import { UiViewers } from "./open_uis";
-import {
-  findSlotChanger,
-  reclaimUiSlotChange,
-  UI_ITEM_NAME_PREFIX,
-} from "./ui_items";
+import { reclaimUiSlotChange, UI_ITEM_NAME_PREFIX } from "./ui_items";
 
 const PROGRESS_INDICATOR_PRESET_MAX_VALUES: Record<
   UiProgressIndicatorPreset,
@@ -58,8 +54,7 @@ export function handleProgressIndicator(
   // A player took the frame, or swapped a real item in.
   const inventoryItem = inventory.getItem(element.index);
   if (!inventoryItem || !isUiItem(inventoryItem)) {
-    const changer = findSlotChanger(viewers, isUiItem);
-    if (changer) reclaimUiSlotChange(changer, inventoryItem);
+    reclaimUiSlotChange(viewers, isUiItem, inventoryItem);
   }
 
   if (invalidValue) {

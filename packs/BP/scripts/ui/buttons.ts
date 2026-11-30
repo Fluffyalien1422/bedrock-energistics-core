@@ -16,11 +16,7 @@ import { UI_ITEM_COPY_LORE_MARKER, UI_ITEM_TAG } from "../data";
 import { logWarn } from "../log";
 import { tryCreateItemStack } from "../utils/item";
 import { UiViewers } from "./open_uis";
-import {
-  findSlotChanger,
-  reclaimUiSlotChange,
-  UI_ITEM_NAME_PREFIX,
-} from "./ui_items";
+import { reclaimUiSlotChange, UI_ITEM_NAME_PREFIX } from "./ui_items";
 
 /** The most lore lines an item accepts. `ItemStack.setLore` throws past it. */
 const MAX_LORE_LINES = 20;
@@ -209,18 +205,15 @@ export function checkButtonPress(
   if (itemSignature(current) === drawn.placed) return;
 
   const drawnItem = drawn.item;
-  const presser = findSlotChanger(
-    viewers,
-    (item) => !!drawnItem && isDrawnButtonItem(item, drawnItem),
-  );
-
   inventory.setItem(index, drawnItem?.clone());
 
-  // Nobody has the UI open any more, so nobody is holding the button item.
-  if (!presser) return;
-
-  reclaimUiSlotChange(presser, current);
-  onPress(presser);
+  const presser = reclaimUiSlotChange(
+    viewers,
+    (item) => !!drawnItem && isDrawnButtonItem(item, drawnItem),
+    current,
+  );
+  // Nobody has the UI open any more, so nobody pressed it.
+  if (presser) onPress(presser);
 }
 
 /**

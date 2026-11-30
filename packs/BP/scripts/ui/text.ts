@@ -11,11 +11,7 @@ import { Container, ItemStack } from "@minecraft/server";
 import { isUiItem } from "../data";
 import { logWarn } from "../log";
 import { UiViewers } from "./open_uis";
-import {
-  findSlotChanger,
-  reclaimUiSlotChange,
-  UI_ITEM_NAME_PREFIX,
-} from "./ui_items";
+import { reclaimUiSlotChange, UI_ITEM_NAME_PREFIX } from "./ui_items";
 
 /**
  * The item a text element's slots hold. It draws nothing and has a blank name,
@@ -61,10 +57,10 @@ function applyFormattingCodes(codes: string[], text: string): string[] {
  * @remarks
  * Each name tag starts with {@link UI_ITEM_NAME_PREFIX} and the formatting
  * codes still in effect from the name tags before it, since each one is shown
- * by its own label. A split is made at the last line break that fits, or else
- * the last space, and that character is dropped since the next label starts on
- * a new line anyway. A word too long for a name tag is split wherever it has
- * to be, but never between a `§` and its code.
+ * by its own label. A split is made at the last line break or space that fits,
+ * and that character is dropped since the next label starts on a new line
+ * anyway. A word too long for a name tag is split wherever it has to be, but
+ * never between a `§` and its code.
  * @param maxNameTags How many name tags there is room for.
  * @returns The name tags, and whether the text needed more than `maxNameTags`
  * of them. Empty text gives no name tags.
@@ -95,10 +91,9 @@ export function splitTextIntoNameTags(
     // Don't separate a '§' from its code.
     if (piece.endsWith("§")) piece = piece.slice(0, -1);
 
-    let end = piece.lastIndexOf("\n");
-    if (end <= 0) end = piece.lastIndexOf(" ");
-
-    // The break character, a line break or a space, is dropped.
+    // The last line break or space, whichever comes later, so that each name
+    // tag holds as much as it can. The break character is dropped.
+    const end = Math.max(piece.lastIndexOf("\n"), piece.lastIndexOf(" "));
     let next: number;
     if (end > 0) {
       piece = piece.slice(0, end);
@@ -148,8 +143,7 @@ export function handleText(
 
     const current = inventory.getItem(slot);
     if (!current || !isUiItem(current)) {
-      const changer = findSlotChanger(viewers, isUiItem);
-      if (changer) reclaimUiSlotChange(changer, current);
+      reclaimUiSlotChange(viewers, isUiItem, current);
     } else if (current.typeId === TEXT_ITEM_ID && current.nameTag === nameTag) {
       continue;
     }

@@ -15,7 +15,7 @@ import {
   MACHINE_ENTITY_NO_UPDATE_UI_TAG,
 } from "@/public_api/src";
 import { getMachineEntityBlockUniqueId } from "@/public_api/src/machine_data_internal";
-import { Block, Container, Entity, Player } from "@minecraft/server";
+import { Block, Container, Entity, ItemStack, Player } from "@minecraft/server";
 import {
   getBlockUniqueId,
   getMachineSlotItem,
@@ -36,11 +36,7 @@ import {
   pruneUiViewers,
   UiViewers,
 } from "./open_uis";
-import {
-  clearUiItemsFromPlayer,
-  findSlotChanger,
-  returnItemToPlayer,
-} from "./ui_items";
+import { reclaimUiSlotChange } from "./ui_items";
 
 /**
  * Block -> UI: overwrites the container slot with the block's stored item. Used
@@ -79,16 +75,17 @@ function syncItemSlotToBlock(
 
   const containerSlot = inventory.getSlot(element.index);
 
-  // Whoever took the empty-slot placeholder out, if anyone did.
-  const takeBackPlaceholder = (): void => {
-    const changer = findSlotChanger(viewers, isUiItem);
-    if (changer) clearUiItemsFromPlayer(changer);
-  };
+  // What a player who changed the slot took out of it, which tells who did it:
+  // the stored item if there is one, or else the empty-slot placeholder.
+  const isTakenItem = (item: ItemStack): boolean =>
+    expectedMachineItem
+      ? MachineItemStack.fromItemStack(item).isSimilarTo(expectedMachineItem)
+      : isUiItem(item);
 
   // An empty slot means the player took the item out; clear the stored item and
   // drop the empty-slot placeholder back in.
   if (!containerSlot.hasItem()) {
-    takeBackPlaceholder();
+    reclaimUiSlotChange(viewers, isTakenItem, undefined);
     setMachineSlotItem(block, elementId, undefined, {
       showInUi: false,
     });
@@ -123,20 +120,19 @@ function syncItemSlotToBlock(
     return;
   }
 
-  takeBackPlaceholder();
-
   const isAllowed =
     element.allowedItems?.includes(containerSlot.typeId) ?? true;
   if (!isAllowed) {
     setMachineSlotItem(block, elementId, undefined, {
       showInUi: false,
     });
-    // Back to whoever put it in, as far as that can be told: the player
-    // holding what was in the slot before, or the most recent viewer.
-    const changer = findSlotChanger(viewers, isUiItem);
-    if (changer) {
-      returnItemToPlayer(changer, containerSlotItemStack);
-    } else {
+    // Back to whoever put it in.
+    const changer = reclaimUiSlotChange(
+      viewers,
+      isTakenItem,
+      containerSlotItemStack,
+    );
+    if (!changer) {
       block.dimension.spawnItem(containerSlotItemStack, block.center());
     }
     containerSlot.setItem(
@@ -144,6 +140,9 @@ function syncItemSlotToBlock(
     );
     return;
   }
+
+  // The new item stays. Take back the placeholder, if that's what was taken.
+  reclaimUiSlotChange(viewers, isTakenItem, undefined);
 
   if (isUiItem(containerSlotItemStack)) {
     return;
