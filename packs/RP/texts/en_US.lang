@@ -1,4 +1,6 @@
 pack.name=Bedrock Energistics Core
 pack.description=APIs for creating tech add-ons.
 
-item.fluffyalien_energisticscore:ui_empty_slot=Empty
+## Blank, like a vanilla empty slot: no name in its hover text, and nothing in
+## a 'slot_text' label reading a hidden button.
+item.fluffyalien_energisticscore:ui_empty_slot=§r

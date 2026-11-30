@@ -133,6 +133,7 @@ There are no dedicated text or icon elements. Buttons and progress indicators do
 - **Text:** a button's `name` and `lore` show in its hover text. The `slot_text` JSON UI element shows that hover text as a label, without drawing the slot, so a button can carry a line or a paragraph. Lore lines can be `RawMessage`s, so they can be translated.
 - **Icons:** draw a button with `container_slot_nobg_noclick` to show an item the player can't click, or use a progress indicator with your own frames.
 - **Real items:** a button can show any item, such as a quest reward with its count. An item without the `fluffyalien_energisticscore:ui_item` tag is shown as a copy with a blank, marked last lore line, and Bedrock Energistics Core removes such copies if they ever leave the container.
+- **Nothing:** `fluffyalien_energisticscore:ui_empty_slot`, the default button item, draws nothing and has a blank name, so a button showing it, and any `slot_text` label reading it, is blank.
 
 See {@link UiButtonElementUpdateOptions} for the limits on names and lore.
 
