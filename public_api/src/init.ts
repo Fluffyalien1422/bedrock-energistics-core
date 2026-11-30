@@ -85,10 +85,10 @@ function checkCoreVersion(): void {
       );
     },
     () => {
-      // The listener was added in v0.14.0, so a core pack that doesn't answer
+      // The listener was added in v0.13.0, so a core pack that doesn't answer
       // predates it, or isn't running.
       logWarn(
-        `Bedrock Energistics Core did not report its version. Either it is older than v0.14.0, which this add-on's API (v${VERSION}) can't be relied on to work with, or its scripts failed to load. ${versionsDoc}`,
+        `Bedrock Energistics Core did not report its version. Either it is older than v0.13.0, which this add-on's API (v${VERSION}) can't be relied on to work with, or its scripts failed to load. ${versionsDoc}`,
       );
     },
   );

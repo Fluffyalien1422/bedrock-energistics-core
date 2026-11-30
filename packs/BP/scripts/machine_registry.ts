@@ -117,7 +117,7 @@ export class InternalRegisteredMachine extends RegisteredMachine {
    * has finished, so the UI can be redrawn with whatever it changed.
    * @remarks
    * Rejects if the callback takes longer than an IPC invoke's 20-tick timeout.
-   * An add-on built against an API older than 0.14.0 answers straight away,
+   * An add-on built against an API older than 0.13.0 answers straight away,
    * without waiting for its callback.
    */
   callOnButtonPressedEvent(
