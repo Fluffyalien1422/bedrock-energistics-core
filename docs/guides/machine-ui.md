@@ -112,6 +112,8 @@ bec.registerMachine({
 
 See {@link UiElementDefinition} for every element type and the options each one takes. Leave `description.ui` undefined and Bedrock Energistics Core skips UI handling for the machine entirely.
 
+In TypeScript, `registerMachine` infers the element IDs from a definition written in the call, so an `onButtonPressed` comparison with a misspelled button ID, or an `updateUi` result that updates an element under the wrong key, is a compile error. A definition declared separately as a `MachineDefinition` has `string` IDs instead. A misspelled ID next to a correct one in the same `updateUi` result isn't caught at compile time, but the content log warns about it once the UI is drawn. See {@link UiElementIds}.
+
 ## Updating Elements
 
 While a player has a machine's UI open, its elements are redrawn every `description.updateInterval` ticks (4 by default), and after a button is pressed. To make an element reflect the machine's state, give your machine definition an `updateUi` handler. It is called on each redraw and returns the state of the machine's storage bars, progress indicators, and buttons, keyed by element ID.

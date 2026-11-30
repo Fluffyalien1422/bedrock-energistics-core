@@ -306,13 +306,72 @@ export type UiElementDefinition =
   | UiTextElementDefinition;
 
 /**
+ * UI element definitions keyed by element ID, as a machine or standalone UI
+ * declares them.
+ * @beta
+ */
+export type UiElementDefinitions = Record<string, UiElementDefinition>;
+
+/**
+ * The IDs of a UI's elements of one type.
+ * @beta
+ * @template TElements The UI's element definitions.
+ * @template TType The element type.
+ * @remarks
+ * This is how the element IDs in `updateUi` results and `onButtonPressed` are
+ * checked. Registering a definition written as an object literal infers its
+ * elements, so a misspelled element ID, or one of the wrong type, is a
+ * compile error in TypeScript. For element definitions whose IDs aren't
+ * known, such as a `Record<string, UiElementDefinition>`, this is `string`.
+ */
+export type UiElementIds<
+  TElements extends UiElementDefinitions,
+  TType extends UiElementDefinition["type"],
+> = string extends keyof TElements
+  ? string
+  : {
+      [TId in keyof TElements & string]: TElements[TId]["type"] extends TType
+        ? TId
+        : never;
+    }[keyof TElements & string];
+
+/**
+ * Updates for a UI's elements of one type in an `updateUi` result, keyed by
+ * element ID.
+ * @beta
+ * @template TElements The UI's element definitions.
+ * @template TType The element type.
+ * @template TOptions The update options for that element type.
+ * @remarks
+ * Only accepts the IDs of elements of that type. See {@link UiElementIds}.
+ */
+export type UiElementUpdates<
+  TElements extends UiElementDefinitions,
+  TType extends UiElementDefinition["type"],
+  TOptions,
+> = [UiElementIds<TElements, TType>] extends [never]
+  ? // No elements of this type, so nothing can be updated. An empty type
+    // would accept any key without complaint.
+    Record<string, never>
+  : Partial<Record<UiElementIds<TElements, TType>, TOptions>>;
+
+/**
  * Defines UI elements and their configuration for a machine or a standalone
  * UI.
  * @beta
+ * @template TElements The UI's element definitions.
  * @see {@link MachineDefinitionDescription.ui}, {@link StandaloneUiDefinitionDescription.ui}.
  */
-export interface UiOptions {
-  elements: Record<string, UiElementDefinition>;
+export interface UiOptions<
+  TElements extends UiElementDefinitions = UiElementDefinitions,
+> {
+  /**
+   * The UI's elements, keyed by element ID. Element IDs can be anything; they
+   * are how `updateUi` and the machine slot item functions refer to an
+   * element.
+   * @beta
+   */
+  elements: TElements;
 }
 
 // -- end ui --
@@ -322,8 +381,12 @@ export interface UiOptions {
 /**
  * Describes the core attributes of a machine.
  * @beta
+ * @template TElements The UI's element definitions, inferred from
+ * `description.ui.elements`. See {@link UiElementIds}.
  */
-export interface MachineDefinitionDescription {
+export interface MachineDefinitionDescription<
+  TElements extends UiElementDefinitions = UiElementDefinitions,
+> {
   /**
    * The ID of the machine block.
    * @beta
@@ -359,7 +422,7 @@ export interface MachineDefinitionDescription {
    * @remarks
    * If this is `undefined`, then Bedrock Energistics Core will skip UI handling for this machine entity.
    */
-  ui?: UiOptions;
+  ui?: UiOptions<TElements>;
   /**
    * How often the machine's UI is redrawn while it is open, in ticks. Must be
    * a positive integer.
@@ -415,9 +478,13 @@ export type MachineEventCallback<TArg extends MachineCallbackArg> =
 /**
  * Arguments for the `onButtonPressed` event callback.
  * @beta
+ * @template TElements The UI's element definitions, inferred from
+ * `description.ui.elements`. See {@link UiElementIds}.
  * @see {@link MachineDefinitionEvents.onButtonPressed}.
  */
-export interface MachineOnButtonPressedEventArg extends MachineCallbackArg {
+export interface MachineOnButtonPressedEventArg<
+  TElements extends UiElementDefinitions = UiElementDefinitions,
+> extends MachineCallbackArg {
   /**
    * The ID of the player who "pressed" the button.
    * @beta
@@ -432,7 +499,7 @@ export interface MachineOnButtonPressedEventArg extends MachineCallbackArg {
    * The ID of the button element.
    * @beta
    */
-  elementId: string;
+  elementId: UiElementIds<TElements, "button">;
 }
 
 /**
@@ -458,8 +525,12 @@ export interface MachineOnStorageSetEventArg extends MachineCallbackArg {
  * @beta
  * @remarks
  * Events are called after a certain trigger has happened. Unlike handlers, these callbacks cannot modify what Bedrock Energistics Core does since they are called after the event has already occured.
+ * @template TElements The UI's element definitions, inferred from
+ * `description.ui.elements`. See {@link UiElementIds}.
  */
-export interface MachineDefinitionEvents {
+export interface MachineDefinitionEvents<
+  TElements extends UiElementDefinitions = UiElementDefinitions,
+> {
   /**
    * Called after a UI button has been pressed.
    * @beta
@@ -470,7 +541,9 @@ export interface MachineDefinitionEvents {
    * changes afterwards shows at the next interval redraw.
    * @see {@link UiButtonElementDefinition}.
    */
-  onButtonPressed?: MachineEventCallback<MachineOnButtonPressedEventArg>;
+  onButtonPressed?: MachineEventCallback<
+    MachineOnButtonPressedEventArg<TElements>
+  >;
   /**
    * Called after a network has completed sending machine storage allocations.
    * @beta
@@ -553,35 +626,48 @@ export interface MachineUpdateUiHandlerArg extends MachineCallbackArg {
  * @beta
  * @remarks
  * Any `undefined` values will be filled with the values provided in the `defaults` property in the element definition (if applicable).
+ * @template TElements The UI's element definitions, inferred from
+ * `description.ui.elements`. See {@link UiElementIds}.
  * @see {@link MachineDefinitionHandlers.updateUi}.
  */
-export interface MachineUpdateUiHandlerRes {
+export interface MachineUpdateUiHandlerRes<
+  TElements extends UiElementDefinitions = UiElementDefinitions,
+> {
   /**
    * Updates for storage bar elements, keyed by element ID.
    * @beta
    */
-  storageBars?: Record<string, UiStorageBarElementUpdateOptions>;
+  storageBars?: UiElementUpdates<
+    TElements,
+    "storageBar",
+    UiStorageBarElementUpdateOptions
+  >;
   /**
    * Updates for progress indicator elements, keyed by element ID. The value is
    * either the frame of the progress indicator, or options that also set its
    * label. A number is shorthand for `{ value: number }`.
    * @beta
    */
-  progressIndicators?: Record<
-    string,
+  progressIndicators?: UiElementUpdates<
+    TElements,
+    "progressIndicator",
     number | UiProgressIndicatorElementUpdateOptions
   >;
   /**
    * Updates for button elements, keyed by element ID.
    * @beta
    */
-  buttons?: Record<string, UiButtonElementUpdateOptions>;
+  buttons?: UiElementUpdates<TElements, "button", UiButtonElementUpdateOptions>;
   /**
    * Updates for text elements, keyed by element ID. The value is either the
    * text, or options holding it. A string is shorthand for `{ text: string }`.
    * @beta
    */
-  texts?: Record<string, string | UiTextElementUpdateOptions>;
+  texts?: UiElementUpdates<
+    TElements,
+    "text",
+    string | UiTextElementUpdateOptions
+  >;
 }
 
 /**
@@ -627,8 +713,12 @@ export interface MachineOnNetworkAllocationCompletedEventArg extends MachineCall
  * @remarks
  * Handlers are callbacks that respond to certain Bedrock Energistics Core events.
  * These callbacks return responses that tell Bedrock Energistics Core what to do.
+ * @template TElements The UI's element definitions, inferred from
+ * `description.ui.elements`. See {@link UiElementIds}.
  */
-export interface MachineDefinitionHandlers {
+export interface MachineDefinitionHandlers<
+  TElements extends UiElementDefinitions = UiElementDefinitions,
+> {
   /**
    * Called during machine UI updates.
    * @beta
@@ -637,7 +727,7 @@ export interface MachineDefinitionHandlers {
    */
   updateUi?: MachineCallback<
     MachineUpdateUiHandlerArg,
-    MachineUpdateUiHandlerRes
+    MachineUpdateUiHandlerRes<TElements>
   >;
   /**
    * Called before a machine receives a storage type during allocation.
@@ -671,13 +761,17 @@ export type MachineCallbackName = MachineEventName | MachineHandlerName;
 /**
  * Complete machine definition.
  * @beta
+ * @template TElements The UI's element definitions, inferred from
+ * `description.ui.elements`. See {@link UiElementIds}.
  */
-export interface MachineDefinition {
+export interface MachineDefinition<
+  TElements extends UiElementDefinitions = UiElementDefinitions,
+> {
   /**
    * Describes the core attributes of the machine.
    * @beta
    */
-  description: MachineDefinitionDescription;
+  description: MachineDefinitionDescription<TElements>;
   /**
    * Handler callbacks for the machine.
    * @beta
@@ -685,14 +779,14 @@ export interface MachineDefinition {
    * Handlers are callbacks that respond to certain Bedrock Energistics Core events.
    * These callbacks return responses that tell Bedrock Energistics Core what to do.
    */
-  handlers?: MachineDefinitionHandlers;
+  handlers?: MachineDefinitionHandlers<TElements>;
   /**
    * Event callbacks for the machine.
    * @beta
    * @remarks
    * Events are called after a certain trigger has happened. Unlike handlers, these callbacks cannot modify what Bedrock Energistics Core does since they are called after the event has already occured.
    */
-  events?: MachineDefinitionEvents;
+  events?: MachineDefinitionEvents<TElements>;
 }
 
 // -- end registered machine --

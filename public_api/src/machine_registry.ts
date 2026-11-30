@@ -1,6 +1,8 @@
 import {
   MachineCallbackName,
   MachineDefinition,
+  UiElementDefinitions,
+  UiElementIds,
 } from "./machine_registry_types.js";
 import {
   IpcMachineOnStorageSetEventArg,
@@ -215,10 +217,15 @@ export class RegisteredMachine {
 /**
  * Registers a machine. This function should be called in the `worldLoad` after event.
  * @beta
+ * @template TElements The machine's UI element definitions, inferred from
+ * `description.ui.elements`, so that TypeScript checks the element IDs used in
+ * `updateUi` results and `onButtonPressed`. See {@link UiElementIds}.
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidState} if registration has been closed, or if this package has not been initialized (see {@link init}).
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidArgument} if `updateInterval` isn't a positive integer, or if a UI element is invalid: two elements use the same slot, a slot index or size isn't valid, or a custom progress indicator has no frames.
  */
-export function registerMachine(definition: MachineDefinition): void {
+export function registerMachine<
+  TElements extends UiElementDefinitions = UiElementDefinitions,
+>(definition: MachineDefinition<TElements>): void {
   const registering = `machine '${definition.description.id}'`;
 
   if (!isRegistrationOpen()) {
@@ -304,7 +311,8 @@ export function registerMachine(definition: MachineDefinition): void {
         blockLocation: deserializeDimensionLocation(data.blockLocation),
         playerId: data.playerId,
         entityId: data.entityId,
-        elementId: data.elementId,
+        // The core pack only reports presses of this machine's buttons.
+        elementId: data.elementId as UiElementIds<TElements, "button">,
       });
       return null;
     });

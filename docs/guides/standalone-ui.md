@@ -119,7 +119,7 @@ bec.registerStandaloneUi({
 });
 ```
 
-See {@link StandaloneUiDefinition} for every option.
+See {@link StandaloneUiDefinition} for every option. In TypeScript, element IDs are checked the same way as a machine's: see [Declaring Elements](machine-ui.md#declaring-elements).
 
 ## Updating Elements
 

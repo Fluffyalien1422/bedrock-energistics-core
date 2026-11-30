@@ -18,7 +18,9 @@ import {
 import {
   StandaloneUiCallbackName,
   StandaloneUiDefinition,
+  StandaloneUiElementDefinitions,
 } from "./standalone_ui_registry_types.js";
+import { UiElementIds } from "./machine_registry_types.js";
 import {
   DEFAULT_UI_UPDATE_INTERVAL,
   makeUiUpdateResultCheck,
@@ -189,10 +191,16 @@ export class RegisteredStandaloneUi {
  * elements while a player has that container open. See the
  * [Standalone UIs](https://fluffyalien1422.github.io/bedrock-energistics-core/api/documents/Guides.Standalone_UIs.html)
  * guide.
+ * @template TElements The UI's element definitions, inferred from
+ * `description.ui.elements`, so that TypeScript checks the element IDs used in
+ * `updateUi` results and `onButtonPressed`. See {@link UiElementIds}.
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidState} if registration has been closed, or if this package has not been initialized (see {@link init}).
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidArgument} if `updateInterval` isn't a positive integer, or if a UI element is invalid: it is a storage bar or item slot (which only machines support), two elements use the same slot, a slot index isn't valid, or a custom progress indicator has no frames.
  */
-export function registerStandaloneUi(definition: StandaloneUiDefinition): void {
+export function registerStandaloneUi<
+  TElements extends StandaloneUiElementDefinitions =
+    StandaloneUiElementDefinitions,
+>(definition: StandaloneUiDefinition<TElements>): void {
   const { id, entityTypeId, ui, updateInterval } = definition.description;
   const registering = `standalone UI '${id}'`;
 
@@ -253,7 +261,8 @@ export function registerStandaloneUi(definition: StandaloneUiDefinition): void {
       await callback({
         entityId: data.entityId,
         playerId: data.playerId,
-        elementId: data.elementId,
+        // The core pack only reports presses of this UI's buttons.
+        elementId: data.elementId as UiElementIds<TElements, "button">,
       });
       return null;
     });

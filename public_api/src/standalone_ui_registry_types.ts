@@ -1,18 +1,47 @@
 import { BaseIpcCallback } from "./common_registry_types.js";
 import {
+  UiButtonElementDefinition,
   UiButtonElementUpdateOptions,
+  UiElementIds,
+  UiElementUpdates,
   UiOptions,
+  UiProgressIndicatorElementDefinition,
   UiProgressIndicatorElementUpdateOptions,
+  UiTextElementDefinition,
   UiTextElementUpdateOptions,
 } from "./machine_registry_types.js";
+
+/**
+ * The UI element types a standalone UI supports. Storage bars and item slots
+ * read a machine block's data, so they need a machine.
+ * @beta
+ */
+export type StandaloneUiElementDefinition =
+  | UiProgressIndicatorElementDefinition
+  | UiButtonElementDefinition
+  | UiTextElementDefinition;
+
+/**
+ * Standalone UI element definitions keyed by element ID.
+ * @beta
+ */
+export type StandaloneUiElementDefinitions = Record<
+  string,
+  StandaloneUiElementDefinition
+>;
 
 // -- description --
 
 /**
  * Describes the core attributes of a standalone UI.
  * @beta
+ * @template TElements The UI's element definitions, inferred from
+ * `description.ui.elements`. See {@link UiElementIds}.
  */
-export interface StandaloneUiDefinitionDescription {
+export interface StandaloneUiDefinitionDescription<
+  TElements extends StandaloneUiElementDefinitions =
+    StandaloneUiElementDefinitions,
+> {
   /**
    * The ID of the standalone UI, such as `"example:journal"`.
    * @beta
@@ -36,7 +65,7 @@ export interface StandaloneUiDefinitionDescription {
    * Storage bars and item slots read a machine block's data, so they need a
    * machine.
    */
-  ui: UiOptions;
+  ui: UiOptions<TElements>;
   /**
    * How often the UI is redrawn while it is open, in ticks. Must be a positive
    * integer.
@@ -79,9 +108,14 @@ export interface StandaloneUiCallbackArg {
 /**
  * Arguments for the `onButtonPressed` event callback.
  * @beta
+ * @template TElements The UI's element definitions, inferred from
+ * `description.ui.elements`. See {@link UiElementIds}.
  * @see {@link StandaloneUiDefinitionEvents.onButtonPressed}.
  */
-export interface StandaloneUiOnButtonPressedEventArg extends StandaloneUiCallbackArg {
+export interface StandaloneUiOnButtonPressedEventArg<
+  TElements extends StandaloneUiElementDefinitions =
+    StandaloneUiElementDefinitions,
+> extends StandaloneUiCallbackArg {
   /**
    * The ID of the player who pressed the button.
    * @beta
@@ -91,7 +125,7 @@ export interface StandaloneUiOnButtonPressedEventArg extends StandaloneUiCallbac
    * The ID of the button element.
    * @beta
    */
-  elementId: string;
+  elementId: UiElementIds<TElements, "button">;
 }
 
 /**
@@ -101,8 +135,13 @@ export interface StandaloneUiOnButtonPressedEventArg extends StandaloneUiCallbac
  * Events are called after a certain trigger has happened. Unlike handlers,
  * these callbacks cannot modify what Bedrock Energistics Core does since they
  * are called after the event has already occured.
+ * @template TElements The UI's element definitions, inferred from
+ * `description.ui.elements`. See {@link UiElementIds}.
  */
-export interface StandaloneUiDefinitionEvents {
+export interface StandaloneUiDefinitionEvents<
+  TElements extends StandaloneUiElementDefinitions =
+    StandaloneUiElementDefinitions,
+> {
   /**
    * Called after a UI button has been pressed.
    * @beta
@@ -113,7 +152,10 @@ export interface StandaloneUiDefinitionEvents {
    * changes afterwards shows at the next interval redraw.
    * @see {@link UiButtonElementDefinition}.
    */
-  onButtonPressed?: BaseIpcCallback<StandaloneUiOnButtonPressedEventArg, void>;
+  onButtonPressed?: BaseIpcCallback<
+    StandaloneUiOnButtonPressedEventArg<TElements>,
+    void
+  >;
 }
 
 /**
@@ -122,30 +164,40 @@ export interface StandaloneUiDefinitionEvents {
  * @remarks
  * Any `undefined` values will be filled with the values provided in the
  * `defaults` property in the element definition (if applicable).
+ * @template TElements The UI's element definitions, inferred from
+ * `description.ui.elements`. See {@link UiElementIds}.
  * @see {@link StandaloneUiDefinitionHandlers.updateUi}.
  */
-export interface StandaloneUiUpdateUiHandlerRes {
+export interface StandaloneUiUpdateUiHandlerRes<
+  TElements extends StandaloneUiElementDefinitions =
+    StandaloneUiElementDefinitions,
+> {
   /**
    * Updates for progress indicator elements, keyed by element ID. The value is
    * either the frame of the progress indicator, or options that also set its
    * label. A number is shorthand for `{ value: number }`.
    * @beta
    */
-  progressIndicators?: Record<
-    string,
+  progressIndicators?: UiElementUpdates<
+    TElements,
+    "progressIndicator",
     number | UiProgressIndicatorElementUpdateOptions
   >;
   /**
    * Updates for button elements, keyed by element ID.
    * @beta
    */
-  buttons?: Record<string, UiButtonElementUpdateOptions>;
+  buttons?: UiElementUpdates<TElements, "button", UiButtonElementUpdateOptions>;
   /**
    * Updates for text elements, keyed by element ID. The value is either the
    * text, or options holding it. A string is shorthand for `{ text: string }`.
    * @beta
    */
-  texts?: Record<string, string | UiTextElementUpdateOptions>;
+  texts?: UiElementUpdates<
+    TElements,
+    "text",
+    string | UiTextElementUpdateOptions
+  >;
 }
 
 /**
@@ -155,8 +207,13 @@ export interface StandaloneUiUpdateUiHandlerRes {
  * Handlers are callbacks that respond to certain Bedrock Energistics Core
  * events. These callbacks return responses that tell Bedrock Energistics Core
  * what to do.
+ * @template TElements The UI's element definitions, inferred from
+ * `description.ui.elements`. See {@link UiElementIds}.
  */
-export interface StandaloneUiDefinitionHandlers {
+export interface StandaloneUiDefinitionHandlers<
+  TElements extends StandaloneUiElementDefinitions =
+    StandaloneUiElementDefinitions,
+> {
   /**
    * Called during UI updates.
    * @beta
@@ -165,7 +222,7 @@ export interface StandaloneUiDefinitionHandlers {
    */
   updateUi?: BaseIpcCallback<
     StandaloneUiCallbackArg,
-    StandaloneUiUpdateUiHandlerRes
+    StandaloneUiUpdateUiHandlerRes<TElements>
   >;
 }
 
@@ -196,22 +253,27 @@ export type StandaloneUiCallbackName =
 /**
  * Complete standalone UI definition.
  * @beta
+ * @template TElements The UI's element definitions, inferred from
+ * `description.ui.elements`. See {@link UiElementIds}.
  * @see {@link registerStandaloneUi}.
  */
-export interface StandaloneUiDefinition {
+export interface StandaloneUiDefinition<
+  TElements extends StandaloneUiElementDefinitions =
+    StandaloneUiElementDefinitions,
+> {
   /**
    * Describes the core attributes of the standalone UI.
    * @beta
    */
-  description: StandaloneUiDefinitionDescription;
+  description: StandaloneUiDefinitionDescription<TElements>;
   /**
    * Handler callbacks for the standalone UI.
    * @beta
    */
-  handlers?: StandaloneUiDefinitionHandlers;
+  handlers?: StandaloneUiDefinitionHandlers<TElements>;
   /**
    * Event callbacks for the standalone UI.
    * @beta
    */
-  events?: StandaloneUiDefinitionEvents;
+  events?: StandaloneUiDefinitionEvents<TElements>;
 }

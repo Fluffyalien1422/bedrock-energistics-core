@@ -22,7 +22,6 @@ import {
   UiElementDefinition,
   UiProgressIndicatorElementDefinition,
   UiProgressIndicatorElementUpdateOptions,
-  UiStorageBarElementUpdateOptions,
   UiTextElementDefinition,
   UiTextElementUpdateOptions,
 } from "@/public_api/src";
@@ -388,8 +387,7 @@ async function renderMachineUi(
 
     switch (options.type) {
       case "storageBar": {
-        const updateOptions = storageBars[id] as
-          UiStorageBarElementUpdateOptions | undefined;
+        const updateOptions = storageBars[id];
 
         handleBarItems(
           block,
