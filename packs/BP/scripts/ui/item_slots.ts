@@ -158,7 +158,7 @@ export function showItemSlotChange(block: Block, slotId: string): void {
   // The block may have been replaced since the UI was opened, in which case the
   // open container belongs to a different machine and its slots don't
   // correspond to this machine's elements.
-  if (ui.entity.typeId !== definition.entityId) return;
+  if (ui.entity.typeId !== definition.entityTypeId) return;
 
   const element = definition.uiElements?.get(slotId);
   if (element?.type !== "itemSlot") return;

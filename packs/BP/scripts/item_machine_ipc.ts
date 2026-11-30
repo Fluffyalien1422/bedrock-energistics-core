@@ -14,7 +14,7 @@ import {
 import { SerializableContainerSlot } from "@/public_api/src/serialize_utils";
 import { InternalRegisteredStorageType } from "./storage_type_registry";
 import { InternalRegisteredItemMachine } from "./item_machine_registry";
-import { ItemMachineGetIoResponse } from "@/public_api/src";
+import { ItemMachineGetIoHandlerRes } from "@/public_api/src";
 
 /**
  * Reads an item machine's stored amount of a given storage type from the slot's
@@ -78,7 +78,7 @@ export function setItemMachineStorageListener(
  */
 export async function getItemMachineIoHandler(
   payloadRaw: ipc.SerializableValue,
-): Promise<Required<ItemMachineGetIoResponse>> {
+): Promise<Required<ItemMachineGetIoHandlerRes>> {
   const payload = payloadRaw as ItemMachineFuncPayload;
 
   const serializableContainerSlot = SerializableContainerSlot.fromJson(

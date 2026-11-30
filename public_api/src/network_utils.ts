@@ -5,16 +5,37 @@ import { ipcSend } from "./ipc_wrapper.js";
 import { BecIpcListener } from "./bec_ipc_listener.js";
 
 /**
+ * How a block takes part in a machine network.
  * @beta
+ * @see {@link getBlockNetworkConnectionType}.
  */
 export enum NetworkConnectionType {
+  /**
+   * A block with the `fluffyalien_energisticscore:conduit` tag. It carries
+   * storage types between the machines it connects.
+   * @beta
+   */
   Conduit = "Conduit",
+  /**
+   * A block with the `fluffyalien_energisticscore:machine` tag.
+   * @beta
+   */
   Machine = "Machine",
+  /**
+   * A block with the `fluffyalien_energisticscore:network_link` tag. It
+   * connects networks without a physical connection. See
+   * {@link NetworkLinkNode}.
+   * @beta
+   */
   NetworkLink = "NetworkLink",
 }
 
 /**
+ * Gets how a block takes part in a machine network, from its tags.
  * @beta
+ * @param block The block, or a block permutation.
+ * @returns The block's connection type, or `undefined` if it has none of the
+ * tags, and so isn't part of any network.
  */
 export function getBlockNetworkConnectionType(
   block: Block | BlockPermutation,

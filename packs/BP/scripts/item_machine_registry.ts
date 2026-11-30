@@ -1,6 +1,6 @@
 import * as ipc from "mcbe-addon-ipc";
 import {
-  ItemMachineGetIoResponse,
+  ItemMachineGetIoHandlerRes,
   PublicErrorType,
   RegisteredItemMachine,
 } from "@/public_api/src";
@@ -39,7 +39,7 @@ export class InternalRegisteredItemMachine extends RegisteredItemMachine {
    */
   invokeGetIoHandler(
     serializableSlot: SerializableContainerSlot,
-  ): Promise<ItemMachineGetIoResponse | null> {
+  ): Promise<ItemMachineGetIoHandlerRes | null> {
     if (!this.data.getIoHandler) {
       raise(`Trying to call the 'getIo' handler but it is not defined.`);
     }
@@ -47,7 +47,7 @@ export class InternalRegisteredItemMachine extends RegisteredItemMachine {
     return ipcInvoke(
       this.data.getIoHandler,
       serializableSlot.toJson(),
-    ) as Promise<ItemMachineGetIoResponse | null>;
+    ) as Promise<ItemMachineGetIoHandlerRes | null>;
   }
 
   callOnStorageSetEvent(

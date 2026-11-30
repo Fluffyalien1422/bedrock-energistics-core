@@ -1,4 +1,4 @@
-import { ItemMachineGetIoResponse } from "./item_machine_registry_types.js";
+import { ItemMachineGetIoHandlerRes } from "./item_machine_registry_types.js";
 import { SerializableContainerSlotJson } from "./serialize_utils.js";
 
 /**
@@ -7,7 +7,7 @@ import { SerializableContainerSlotJson } from "./serialize_utils.js";
 export interface RegisteredItemMachineData {
   id: string;
   maxStorage?: number;
-  defaultIo?: ItemMachineGetIoResponse;
+  defaultIo?: ItemMachineGetIoHandlerRes;
   getIoHandler?: string;
   onStorageSetEvent?: string;
 }

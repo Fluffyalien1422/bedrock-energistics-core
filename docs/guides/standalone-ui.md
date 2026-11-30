@@ -85,7 +85,7 @@ Register a standalone UI in the `worldLoad` after event, after calling `init`, t
 bec.registerStandaloneUi({
   description: {
     id: "example:journal",
-    entityId: "example:journal_ui",
+    entityTypeId: "example:journal_ui",
     // Redraw once a second. A button press always redraws straight away.
     updateInterval: 20,
     ui: {

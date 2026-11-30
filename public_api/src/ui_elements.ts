@@ -5,9 +5,7 @@ import { deepFreezeCopy } from "./misc_internal.js";
  * Represents the UI elements of a machine or a standalone UI.
  * @beta
  */
-export class MachineUiElements implements Iterable<
-  [string, UiElementDefinition]
-> {
+export class UiElements implements Iterable<[string, UiElementDefinition]> {
   private readonly elements: Readonly<Record<string, UiElementDefinition>>;
 
   constructor(elements: Record<string, UiElementDefinition>) {

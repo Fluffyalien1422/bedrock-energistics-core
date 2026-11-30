@@ -105,7 +105,7 @@ export async function getMachineEntity(
   block: Block,
 ): Promise<Entity | undefined> {
   const definition = await RegisteredMachine.forceGet(block.typeId);
-  return findEntityAtBlockLocation(block, definition.entityId);
+  return findEntityAtBlockLocation(block, definition.entityTypeId);
 }
 
 /**
@@ -123,11 +123,14 @@ export async function spawnMachineEntity(block: Block): Promise<Entity> {
 
   const definition = await RegisteredMachine.forceGet(block.typeId);
 
-  const existingEntity = findEntityAtBlockLocation(block, definition.entityId);
+  const existingEntity = findEntityAtBlockLocation(
+    block,
+    definition.entityTypeId,
+  );
   if (existingEntity) return existingEntity;
 
   const newEntity = block.dimension.spawnEntity(
-    definition.entityId,
+    definition.entityTypeId,
     block.bottomCenter(),
   );
   newEntity.nameTag = definition.defaultEntityNameTag;

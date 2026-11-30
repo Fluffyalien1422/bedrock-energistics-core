@@ -19,10 +19,20 @@ let storageTypeIdCache: string[] | undefined;
 const ownRegisteredStorageTypes = new Map<string, RegisteredStorageType>();
 
 /**
+ * The parts of a storage type that decide what accepts it.
  * @beta
+ * @see {@link RegisteredStorageType}, {@link IoCapabilities.acceptsTypeData}.
  */
 export interface StorageTypeData {
+  /**
+   * The ID of the storage type.
+   * @beta
+   */
   id: string;
+  /**
+   * The category of the storage type.
+   * @beta
+   */
   category: string;
 }
 
@@ -132,6 +142,26 @@ export class RegisteredStorageType implements StorageTypeData {
     }
 
     return result;
+  }
+
+  /**
+   * Get a registered storage type by its ID or throw an error if it doesn't
+   * exist.
+   * @beta
+   * @param id The ID of the storage type to get.
+   * @returns The registered storage type.
+   * @throws Throws a {@link PublicError} of type {@link PublicErrorType.NotRegistered} if the storage type does not exist in the registry.
+   * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidState} if this package has not been initialized (see {@link init}).
+   */
+  static async forceGet(id: string): Promise<RegisteredStorageType> {
+    const registered = await RegisteredStorageType.get(id);
+    if (!registered) {
+      raisePublic(
+        PublicErrorType.NotRegistered,
+        `Expected '${id}' to be registered as a storage type, but it could not be found in the storage type registry.`,
+      );
+    }
+    return registered;
   }
 
   /**

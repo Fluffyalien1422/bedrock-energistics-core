@@ -280,10 +280,11 @@ export interface MachineDefinitionDescription {
    */
   id: string;
   /**
-   * The ID of the machine entity. Defaults to the value of `id`.
+   * The type ID of the machine entity, such as `"example:pulverizer_entity"`.
+   * Defaults to the value of `id`.
    * @beta
    */
-  entityId?: string;
+  entityTypeId?: string;
   /**
    * The name tag to give the machine entity when spawned. Defaults to the value of `id`.
    * @beta
@@ -372,7 +373,7 @@ export interface MachineOnButtonPressedEventArg extends MachineCallbackArg {
    */
   playerId: string;
   /**
-   * The ID of the machine entity.
+   * The ID of the machine entity (its `Entity.id`, for `world.getEntity`).
    * @beta
    */
   entityId: string;
@@ -422,7 +423,7 @@ export interface MachineDefinitionEvents {
    * Called after a network has completed sending machine storage allocations.
    * @beta
    */
-  onNetworkAllocationCompleted?: MachineEventCallback<MachineNetworkStatsEventArg>;
+  onNetworkAllocationCompleted?: MachineEventCallback<MachineOnNetworkAllocationCompletedEventArg>;
   /**
    * Called after the machine's storage has been set via `setMachineStorage`.
    * @beta
@@ -488,7 +489,8 @@ export interface MachineReceiveHandlerRes {
  */
 export interface MachineUpdateUiHandlerArg extends MachineCallbackArg {
   /**
-   * The ID of the machine entity whose UI is being updated.
+   * The ID of the machine entity whose UI is being updated (its `Entity.id`,
+   * for `world.getEntity`).
    * @beta
    */
   entityId: string;
@@ -548,7 +550,7 @@ export interface NetworkStorageTypeData {
  * @beta
  * @see {@link MachineDefinitionEvents.onNetworkAllocationCompleted}.
  */
-export interface MachineNetworkStatsEventArg extends MachineCallbackArg {
+export interface MachineOnNetworkAllocationCompletedEventArg extends MachineCallbackArg {
   /**
    * The network that has triggered this event.
    * @beta

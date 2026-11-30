@@ -8,7 +8,7 @@ import {
   registerOrOverrideIpcListener,
 } from "./ipc_wrapper.js";
 import { raisePublic } from "./log.js";
-import { MachineUiElements } from "./machine_ui_elements.js";
+import { UiElements } from "./ui_elements.js";
 import { isRegistrationOpen } from "./registration_open.js";
 import {
   IpcStandaloneUiCallbackArg,
@@ -40,7 +40,7 @@ export class RegisteredStandaloneUi {
    * The UI elements of this standalone UI.
    * @beta
    */
-  readonly uiElements: MachineUiElements;
+  readonly uiElements: UiElements;
 
   private constructor(
     /**
@@ -48,7 +48,7 @@ export class RegisteredStandaloneUi {
      */
     protected readonly data: RegisteredStandaloneUiData,
   ) {
-    this.uiElements = new MachineUiElements(data.uiElements);
+    this.uiElements = new UiElements(data.uiElements);
   }
 
   /**
@@ -60,10 +60,10 @@ export class RegisteredStandaloneUi {
   }
 
   /**
-   * @returns The ID of the entity whose container is this UI.
+   * @returns The type ID of the entity whose container is this UI.
    * @beta
    */
-  get entityId(): string {
+  get entityTypeId(): string {
     return this.data.entityId;
   }
 
@@ -181,7 +181,7 @@ export class RegisteredStandaloneUi {
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidArgument} if an element is a storage bar or item slot, or if `updateInterval` isn't a positive integer.
  */
 export function registerStandaloneUi(definition: StandaloneUiDefinition): void {
-  const { id, entityId, ui, updateInterval } = definition.description;
+  const { id, entityTypeId, ui, updateInterval } = definition.description;
 
   if (!isRegistrationOpen()) {
     raisePublic(
@@ -247,7 +247,8 @@ export function registerStandaloneUi(definition: StandaloneUiDefinition): void {
   const payload: RegisteredStandaloneUiData = {
     // definition
     id,
-    entityId,
+    // The payload keeps the old name: it is a wire format.
+    entityId: entityTypeId,
     uiElements: ui.elements,
     updateInterval,
     // events

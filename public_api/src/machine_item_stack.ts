@@ -34,8 +34,24 @@ export interface NewMachineItemStackOptions {
    * longer item name tag can't be set.
    */
   nameTag?: string;
+  /**
+   * The item's durability damage. Ignored for an item without a durability
+   * component.
+   * @beta
+   * @default 0
+   */
   damage?: number;
+  /**
+   * The item's lore lines.
+   * @beta
+   * @default []
+   */
   lore?: string[];
+  /**
+   * The item's enchantments. Ignored for an item that can't be enchanted.
+   * @beta
+   * @default []
+   */
   enchantments?: Enchantment[];
 }
 

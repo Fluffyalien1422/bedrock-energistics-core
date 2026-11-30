@@ -119,8 +119,8 @@ export function registerStandaloneUiListener(
   if (existing) {
     logWarn(`Overrode standalone UI '${data.id}'.`);
     // An override may switch entities; drop the stale lookup entry.
-    if (existing.entityId !== data.entityId) {
-      standaloneUiEntityToIdMap.delete(existing.entityId);
+    if (existing.entityTypeId !== data.entityId) {
+      standaloneUiEntityToIdMap.delete(existing.entityTypeId);
     }
   }
 

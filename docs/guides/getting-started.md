@@ -107,7 +107,7 @@ This is the full entity JSON:
     "description": {
       // By default, Bedrock Energistics Core will expect the machine entity to have the same
       // ID as the block. The entity ID can be specified as something else using the
-      // `description.entityId` property when registering the machine.
+      // `description.entityTypeId` property when registering the machine.
       "identifier": "example:passive_generator",
       // Machine entities must be summonable.
       "is_summonable": true,
@@ -288,8 +288,8 @@ world.afterEvents.worldLoad.subscribe(() => {
     description: {
       // The ID of the block.
       id: "example:passive_generator",
-      // Optionally add `entityId` if your entity ID is not the same as the block.
-      //entityId: "example:passive_generator_entity",
+      // Optionally add `entityTypeId` if your entity ID is not the same as the block.
+      //entityTypeId: "example:passive_generator_entity",
       ui: {
         elements: {
           // Elements can be named whatever you want.

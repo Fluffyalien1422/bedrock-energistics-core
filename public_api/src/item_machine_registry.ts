@@ -42,10 +42,18 @@ export class RegisteredItemMachine {
     protected readonly data: RegisteredItemMachineData,
   ) {}
 
+  /**
+   * @returns The ID of this item machine, which is the ID of its item.
+   * @beta
+   */
   get id(): string {
     return this.data.id;
   }
 
+  /**
+   * @returns The max amount of each storage type in this item machine.
+   * @beta
+   */
   get maxStorage(): number {
     return this.data.maxStorage ?? 6400;
   }
@@ -114,6 +122,26 @@ export class RegisteredItemMachine {
     }
 
     return result;
+  }
+
+  /**
+   * Get a registered item machine by its ID or throw an error if it doesn't
+   * exist.
+   * @beta
+   * @param id The ID of the item machine to get.
+   * @returns The registered item machine.
+   * @throws Throws a {@link PublicError} of type {@link PublicErrorType.NotRegistered} if the item machine does not exist in the registry.
+   * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidState} if this package has not been initialized (see {@link init}).
+   */
+  static async forceGet(id: string): Promise<RegisteredItemMachine> {
+    const registered = await RegisteredItemMachine.get(id);
+    if (!registered) {
+      raisePublic(
+        PublicErrorType.NotRegistered,
+        `Expected '${id}' to be registered as an item machine, but it could not be found in the item machine registry.`,
+      );
+    }
+    return registered;
   }
 }
 

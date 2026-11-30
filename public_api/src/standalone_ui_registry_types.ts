@@ -18,14 +18,15 @@ export interface StandaloneUiDefinitionDescription {
    */
   id: string;
   /**
-   * The ID of the entity whose container is this UI.
+   * The type ID of the entity whose container is this UI, such as
+   * `"example:journal_ui"`.
    * @beta
    * @remarks
    * The entity must have the `fluffyalien_energisticscore:standalone_ui_entity`
    * type family, not the machine entity one, and a `minecraft:inventory` component large enough for every
    * element. Each entity type can belong to only one standalone UI.
    */
-  entityId: string;
+  entityTypeId: string;
   /**
    * The UI's elements.
    * @beta
@@ -57,7 +58,8 @@ export interface StandaloneUiDefinitionDescription {
  */
 export interface StandaloneUiCallbackArg {
   /**
-   * The ID of the entity whose container is the UI.
+   * The ID of the entity whose container is the UI (its `Entity.id`, for
+   * `world.getEntity`).
    * @beta
    */
   entityId: string;

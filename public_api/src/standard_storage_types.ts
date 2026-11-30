@@ -22,8 +22,13 @@ export enum StandardStorageCategory {
 }
 
 /**
- * An enumeration of the standard storage types.
+ * An enumeration of the standard storage types. Each value is the storage
+ * type's ID.
  * @beta
+ * @remarks
+ * Only `energy` is registered by default. Register any other with
+ * {@link useStandardStorageType}. Each one's category, texture and name are in
+ * {@link STANDARD_STORAGE_TYPE_DEFINITIONS}.
  */
 export enum StandardStorageType {
   Ammonia = "ammonia",

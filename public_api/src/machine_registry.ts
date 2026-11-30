@@ -22,7 +22,7 @@ import { PublicErrorType } from "./error.js";
 import { getIpcRouter } from "./init.js";
 import { BecIpcListener } from "./bec_ipc_listener.js";
 import { IpcListenerType, makeIpcListenerName } from "./ipc_listener_type.js";
-import { MachineUiElements } from "./machine_ui_elements.js";
+import { UiElements } from "./ui_elements.js";
 import { MachineNetwork } from "./network.js";
 import {
   DEFAULT_UI_UPDATE_INTERVAL,
@@ -45,7 +45,7 @@ export class RegisteredMachine {
    * The UI elements of this machine.
    * @beta
    */
-  readonly uiElements: MachineUiElements | undefined;
+  readonly uiElements: UiElements | undefined;
 
   private constructor(
     /**
@@ -54,7 +54,7 @@ export class RegisteredMachine {
     protected readonly data: RegisteredMachineData,
   ) {
     if (data.uiElements) {
-      this.uiElements = new MachineUiElements(data.uiElements);
+      this.uiElements = new UiElements(data.uiElements);
     }
   }
 
@@ -67,10 +67,10 @@ export class RegisteredMachine {
   }
 
   /**
-   * @returns The ID for this machine's entity.
+   * @returns The type ID of this machine's entity.
    * @beta
    */
-  get entityId(): string {
+  get entityTypeId(): string {
     return this.data.entityId ?? this.data.id;
   }
 
@@ -327,7 +327,8 @@ export function registerMachine(definition: MachineDefinition): void {
   const payload: RegisteredMachineData = {
     // definition
     id: definition.description.id,
-    entityId: definition.description.entityId,
+    // The payload keeps the old name: it is a wire format.
+    entityId: definition.description.entityTypeId,
     defaultEntityNameTag: definition.description.defaultEntityNameTag,
     persistentEntity: definition.description.persistentEntity,
     maxStorage: definition.description.maxStorage,

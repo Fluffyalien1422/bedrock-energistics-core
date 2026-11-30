@@ -197,7 +197,9 @@ export function getMachineIdFromEntityId(entityId: string): string | undefined {
 export function registerMachineListener(payload: ipc.SerializableValue): null {
   const data = new InternalRegisteredMachine(payload as RegisteredMachineData);
 
-  const entityExistingAttachment = machineEntityToBlockIdMap.get(data.entityId);
+  const entityExistingAttachment = machineEntityToBlockIdMap.get(
+    data.entityTypeId,
+  );
   // The map stores entityId -> machineId, so the existing attachment is a
   // machine id and must be compared against this machine's id.
   // A *different* machine already using this entity is a real conflict;
@@ -205,7 +207,7 @@ export function registerMachineListener(payload: ipc.SerializableValue): null {
   if (entityExistingAttachment && entityExistingAttachment !== data.id) {
     raisePublic(
       PublicErrorType.RegistrationConflict,
-      `Failed to register machine '${data.id}'. The attached machine entity '${data.entityId}' is already attached to the machine '${entityExistingAttachment}'.`,
+      `Failed to register machine '${data.id}'. The attached machine entity '${data.entityTypeId}' is already attached to the machine '${entityExistingAttachment}'.`,
     );
   }
 
@@ -215,13 +217,13 @@ export function registerMachineListener(payload: ipc.SerializableValue): null {
     // If the override switched to a different entity id, drop the stale
     // entityId -> machineId entry so getMachineIdFromEntityId doesn't keep
     // resolving the now-unused entity to this machine.
-    if (existing.entityId !== data.entityId) {
-      machineEntityToBlockIdMap.delete(existing.entityId);
+    if (existing.entityTypeId !== data.entityTypeId) {
+      machineEntityToBlockIdMap.delete(existing.entityTypeId);
     }
   }
 
   machineRegistry.set(data.id, data);
-  machineEntityToBlockIdMap.set(data.entityId, data.id);
+  machineEntityToBlockIdMap.set(data.entityTypeId, data.id);
 
   return null;
 }

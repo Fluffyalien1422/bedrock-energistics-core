@@ -17,7 +17,7 @@ import {
 } from "./item_machine_internal.js";
 import { BecIpcListener } from "./bec_ipc_listener.js";
 import { IoCapabilities } from "./io.js";
-import { ItemMachineGetIoResponse } from "./item_machine_registry_types.js";
+import { ItemMachineGetIoHandlerRes } from "./item_machine_registry_types.js";
 
 /**
  * Representation of an item machine.
@@ -33,6 +33,11 @@ export class ItemMachine {
   readonly typeId: string;
 
   /**
+   * Refers to the item machine in a slot of an inventory.
+   * @beta
+   * @remarks
+   * The object refers to the slot, not the item, and stops being valid once
+   * the slot holds a different type of item. See {@link ItemMachine.isValid}.
    * @throws Throws a {@link PublicError} of type {@link PublicErrorType.NotFound} if an item is not found in the specified slot.
    */
   constructor(
@@ -154,7 +159,7 @@ export class ItemMachine {
       slot: this.containerSlotJson,
     };
 
-    const ioData = await ipcInvoke<Required<ItemMachineGetIoResponse>>(
+    const ioData = await ipcInvoke<Required<ItemMachineGetIoHandlerRes>>(
       BecIpcListener.GetItemMachineIo,
       payload,
     );

@@ -83,7 +83,7 @@ export function destroyMachine(
   removeMachineData(block, connectionType);
 
   // Remove the machine's attached UI entity, if one is present at the block.
-  findEntityAtBlockLocation(block, definition.entityId)?.remove();
+  findEntityAtBlockLocation(block, definition.entityTypeId)?.remove();
   if (newBlockType !== false) block.setType(newBlockType);
 }
 
@@ -100,7 +100,7 @@ function spawnMachineEntity(
   // if this is changed, then ensure the public api function is
   // changed as well.
   const entity = block.dimension.spawnEntity(
-    definition.entityId,
+    definition.entityTypeId,
     block.bottomCenter(),
   );
   entity.nameTag = definition.defaultEntityNameTag;

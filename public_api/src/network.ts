@@ -141,6 +141,8 @@ export class MachineNetwork {
   /**
    * Establish a new network at `location`.
    * @beta
+   * @returns The new network, or `undefined` if the location's chunk isn't
+   * loaded or the network would contain no machines.
    * @throws Throws a {@link PublicError} of type {@link PublicErrorType.NotRegistered} if the storage type does not exist.
    * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidState} if this package has not been initialized (see {@link init}).
    */
@@ -168,6 +170,8 @@ export class MachineNetwork {
    * @param ioTypeId the I/O type of the network.
    * @param location The location of the machine.
    * @param connectionType The connection type of the machine.
+   * @returns The network, or `undefined` if no network of that I/O type
+   * contains that location with that connection type.
    * @beta
    * @throws Throws a {@link PublicError} of type {@link PublicErrorType.NotRegistered} if the storage type does not exist.
    * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidState} if this package has not been initialized (see {@link init}).
@@ -248,6 +252,9 @@ export class MachineNetwork {
    * Get the {@link MachineNetwork} that contains a block if it exists,
    * otherwise establish a network using the block as the origin if it doesn't exist.
    * @see {@link MachineNetwork.getWithBlock}, {@link MachineNetwork.establish}
+   * @returns The network, or `undefined` if there was none and establishing one
+   * failed: the location's chunk isn't loaded, or the network would contain no
+   * machines.
    * @beta
    * @throws Throws a {@link PublicError} of type {@link PublicErrorType.NotRegistered} if the storage type does not exist.
    * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidState} if this package has not been initialized (see {@link init}).

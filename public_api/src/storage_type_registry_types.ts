@@ -63,15 +63,38 @@ export type StorageTypeTexturePreset =
   | "yellow";
 
 /**
+ * Defines a storage type: something a machine can store, consume or
+ * generate, such as energy or water.
  * @beta
+ * @see {@link registerStorageType}.
  */
 export interface StorageTypeDefinition {
+  /**
+   * The ID of the storage type. Namespace it unless it is a standard storage
+   * type.
+   * @beta
+   * @remarks
+   * Can't start with `_` or contain `.`.
+   */
   id: string;
+  /**
+   * The category of the storage type, such as `"fluid"`. Machines and item
+   * machines can accept a whole category at once.
+   * @beta
+   * @remarks
+   * Can't start with `_` or contain `.`. Prefer a
+   * {@link StandardStorageCategory}, and namespace a custom one.
+   */
   category: string;
   /**
    * The texture that will be used by default for storage bars of this type in machine UI. This can be a preset or a custom texture. Machines can override the texture for their own UI.
    * @beta
    */
   texture: StorageTypeTextureDescription | StorageTypeTexturePreset;
+  /**
+   * The display name of the storage type, such as `"water"`. Storage bar
+   * labels show it after the amount, as in "100/6400 water".
+   * @beta
+   */
   name: string;
 }
