@@ -1,6 +1,9 @@
 import * as ipc from "mcbe-addon-ipc";
+import { BecIpcListener } from "./bec_ipc_listener.js";
+import { VERSION } from "./constants.js";
 import { PublicErrorType } from "./error.js";
-import { raisePublic } from "./log.js";
+import { ipcInvoke } from "./ipc_wrapper.js";
+import { logWarn, raisePublic } from "./log.js";
 import { isBedrockEnergisticsCoreInWorld } from "./misc.js";
 
 let ipcRouter: ipc.Router | undefined;
@@ -16,6 +19,11 @@ let initBecVersion: string | undefined;
  * add-on constructs a `Router` of its own, give it an ID different from the one
  * passed here. Anything identifying your add-on works, as long as nothing else
  * in the world uses it.
+ *
+ * Once initialized, this package asks Bedrock Energistics Core for its version
+ * and logs a warning to the content log if the two can't be relied on to work
+ * together. See
+ * [Versioning](https://fluffyalien1422.github.io/bedrock-energistics-core/api/documents/Guides.Versioning.html).
  * @param uid A unique ID. Must be between one and `MAX_ROUTER_UID_LENGTH`
  * characters (see `mcbe-addon-ipc`).
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidState} if this package has already been initialized, if Bedrock Energistics Core is not in the world, or if called before `worldLoad`.
@@ -41,6 +49,49 @@ export function init(uid: string): void {
       `Cannot initialize library. The unique ID '${uid}' is ${uid.length.toString()} characters; it must be between 1 and ${ipc.MAX_ROUTER_UID_LENGTH.toString()}.`,
     );
   }
+
+  checkCoreVersion();
+}
+
+/**
+ * The "major.minor" part of a version string, which is what has to match: a
+ * `@beta` API can change in any minor update.
+ */
+function majorMinor(version: string): string {
+  return version.split(".").slice(0, 2).join(".");
+}
+
+/**
+ * Asks the core pack for its version, and warns if it doesn't match this
+ * package's. Runs in the background so that {@link init} can stay synchronous.
+ * @remarks
+ * A mismatch doesn't fail loudly on its own: a message the core pack doesn't
+ * understand is ignored, and a request it doesn't answer times out with an
+ * error that doesn't say why.
+ */
+function checkCoreVersion(): void {
+  const versionsDoc =
+    "See https://fluffyalien1422.github.io/bedrock-energistics-core/api/documents/Guides.Versioning.html.";
+
+  ipcInvoke<string | null>(BecIpcListener.GetVersion, null).then(
+    (coreVersion) => {
+      // An unexpected error in the core pack is logged there and answered with
+      // `null`; it isn't a version problem.
+      if (coreVersion === null) return;
+      if (majorMinor(coreVersion) === majorMinor(VERSION)) return;
+
+      logWarn(
+        `Bedrock Energistics Core is v${coreVersion}, but this add-on uses the API v${VERSION}. Their major and minor versions should match, since APIs marked @beta can change in any minor update. ${versionsDoc}`,
+      );
+    },
+    () => {
+      // The listener was added in v0.14.0, so a core pack that doesn't answer
+      // predates it, or isn't running.
+      logWarn(
+        `Bedrock Energistics Core did not report its version. Either it is older than v0.14.0, which this add-on's API (v${VERSION}) can't be relied on to work with, or its scripts failed to load. ${versionsDoc}`,
+      );
+    },
+  );
 }
 
 /**

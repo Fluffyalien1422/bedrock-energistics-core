@@ -33,4 +33,5 @@ export enum BecIpcListener {
   RemoveMachineData = "fluffyalien_energisticscore:ipc.removeMachineData",
   DestroyMachine = "fluffyalien_energisticscore:ipc.destroyMachine",
   GetNetworkStats = "fluffyalien_energisticscore:ipc.getNetworkStats",
+  GetVersion = "fluffyalien_energisticscore:ipc.getVersion",
 }

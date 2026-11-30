@@ -20,6 +20,8 @@ The ID identifies your add-on's IPC router, so it must be unique in the world. A
 
 `init` throws if Bedrock Energistics Core is not in the world. If your add-on can run without it, check with {@link isBedrockEnergisticsCoreInWorld} first.
 
+`init` also asks Bedrock Energistics Core for its version, and logs a warning to the content log if it doesn't match the API's. See [Versioning](versioning.md).
+
 ## Registering
 
 Machines, item machines, and storage types must be registered while registration is open, which lasts from the moment scripts start running until 20 ticks after `worldLoad`. It then closes permanently, and registering after that throws. Register in your `worldLoad` handler, right after `init`. {@link isRegistrationOpen} tests whether the window is still open.

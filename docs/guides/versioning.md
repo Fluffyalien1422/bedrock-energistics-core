@@ -23,6 +23,8 @@ They do not have to be identical, though. What matters is whether a breaking cha
 
 Until v1.0 the API is marked `@beta`, so for now the minor versions have to match.
 
+A mismatch doesn't always fail loudly, so {@link init} checks: it asks Bedrock Energistics Core for its version and logs a warning to the content log if the major or minor versions differ. A core older than v0.14.0 can't answer, which gets its own warning.
+
 ## Dependencies
 
 Each release notes which Minecraft and `@minecraft/server` versions it supports. See the [releases](https://github.com/Fluffyalien1422/bedrock-energistics-core/releases).

@@ -30,6 +30,7 @@ import {
   registerStorageTypeListener,
 } from "./storage_type_registry";
 import { registerListener } from "./ipc_wrapper";
+import { VERSION_STR } from "./constants";
 import { BecIpcListener } from "@/public_api/src/bec_ipc_listener";
 import {
   InternalRegisteredItemMachine,
@@ -144,3 +145,6 @@ registerListener(BecIpcListener.GetItemMachineIo, getItemMachineIoHandler);
 registerListener(BecIpcListener.RemoveMachineData, removeMachineDataListener);
 registerListener(BecIpcListener.DestroyMachine, destroyMachineListener);
 registerListener(BecIpcListener.GetNetworkStats, networkGetStatsHandler);
+// Lets each add-on's API check, as it initializes, that it can work with this
+// version of the core pack.
+registerListener(BecIpcListener.GetVersion, () => VERSION_STR);
