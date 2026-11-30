@@ -7,7 +7,7 @@ title: Standalone UIs
 A standalone UI is a chest UI that isn't part of a machine, such as a menu opened from an item. It works the same way as a [machine UI](machine-ui.md): it is the container of an entity, Bedrock Energistics Core fills that container's slots from the elements you declare, and an `updateUi` handler and an `onButtonPressed` event keep it up to date. The differences:
 
 - There is no block. Your add-on spawns the entity and decides how the player opens it.
-- Only `button` and `progressIndicator` elements are supported. Storage bars and item slots read a machine block's data.
+- Only `button`, `progressIndicator` and `text` elements are supported. Storage bars and item slots read a machine block's data.
 - The `updateUi` handler and `onButtonPressed` event get a player's ID, so the UI can show something different to each player.
 
 A machine with a UI doesn't need any of this. Give the machine definition `description.ui` instead.
@@ -39,7 +39,7 @@ Several players can have one entity's UI open at once, and they all see the same
     "components": {
       "minecraft:inventory": {
         "container_type": "container",
-        "inventory_size": 3,
+        "inventory_size": 5,
         // Only the player the entity is tamed to can open it.
         "restrict_to_owner": true
       },
@@ -90,8 +90,9 @@ bec.registerStandaloneUi({
     ui: {
       elements: {
         nextPage: { type: "button", index: 0 },
-        pageText: { type: "button", index: 1 },
-        reward: { type: "button", index: 2 },
+        reward: { type: "button", index: 1 },
+        // Up to 3 name tags' worth of text.
+        pageText: { type: "text", startIndex: 2, size: 3 },
       },
     },
   },
@@ -100,11 +101,12 @@ bec.registerStandaloneUi({
       const page = getPage(playerId);
       return {
         buttons: {
-          nextPage: { itemId: "example:arrow_icon", name: "§rNext Page" },
-          // Never drawn as a slot, only read by a 'slot_text' label.
-          pageText: { name: `§r${page.text}` },
+          nextPage: { itemId: "example:arrow_icon", name: "Next Page" },
           // A real item, shown as a copy that can't be kept.
           reward: { itemId: "minecraft:diamond", amount: 3 },
+        },
+        texts: {
+          pageText: page.text,
         },
       };
     },
@@ -121,18 +123,16 @@ See {@link StandaloneUiDefinition} for every option.
 
 ## Updating Elements
 
-While the UI is open, it is redrawn every `updateInterval` ticks (4 by default), and after a button is pressed, once `onButtonPressed` has finished, the same as a machine UI. Each redraw calls `updateUi`, which returns the state of the UI's progress indicators and buttons, keyed by element ID. See {@link StandaloneUiUpdateUiHandlerRes}.
+While the UI is open, it is redrawn every `updateInterval` ticks (4 by default), and after a button is pressed, once `onButtonPressed` has finished, the same as a machine UI. Each redraw calls `updateUi`, which returns the state of the UI's progress indicators, buttons and text, keyed by element ID. See {@link StandaloneUiUpdateUiHandlerRes}.
 
 A UI whose content only changes when a button is pressed can use a long interval. That keeps the `updateUi` result, which can be large for a UI full of text, from being sent over IPC more often than it needs to be.
 
 ## Text and Icons
 
-There are no dedicated text or icon elements. Buttons and progress indicators do both jobs:
-
-- **Text:** a button's `name` and `lore` show in its hover text. The `slot_text` JSON UI element shows that hover text as a label, without drawing the slot, so a button can carry a line or a paragraph. Lore lines can be `RawMessage`s, so they can be translated.
+- **Text:** use a `text` element, drawn with `slot_text_block`. See [Text](machine-ui.md#text) in the Machine UI guide. A button's tooltip can also be translated: its lore lines can be `RawMessage`s.
 - **Icons:** draw a button with `container_slot_nobg_noclick` to show an item the player can't click, or use a progress indicator with your own frames.
 - **Real items:** a button can show any item, such as a quest reward with its count. An item without the `fluffyalien_energisticscore:ui_item` tag is shown as a copy with a blank, marked last lore line, and Bedrock Energistics Core removes such copies if they ever leave the container.
-- **Nothing:** `fluffyalien_energisticscore:ui_empty_slot`, the default button item, draws nothing and has a blank name, so a button showing it, and any `slot_text` label reading it, is blank.
+- **Nothing:** `fluffyalien_energisticscore:ui_empty_slot`, the default button item, draws nothing and has a blank name, so a button showing it is blank.
 
 See {@link UiButtonElementUpdateOptions} for the limits on names and lore.
 
@@ -144,6 +144,6 @@ Use these elements from the `fluffyalien_energisticscore:common_v2` namespace:
 
 - `container_slot_button` for buttons the player presses
 - `container_slot_nobg_noclick` for icons
-- `slot_text` for text carried by a button
+- `slot_text_block` for text elements
 
 `screen_template` lays out the player's inventory under your content. A screen that doesn't need the inventory, such as a book, can lay out its own root panel instead. See the [JSON UI Reference](../json-ui-ref.md) for each element's props.

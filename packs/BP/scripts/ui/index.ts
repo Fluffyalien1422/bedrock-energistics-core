@@ -1,7 +1,8 @@
 /**
  * A UI is the container of its backing entity: a machine's entity (see
  * machine.ts), or the entity of a standalone UI that a dependent add-on spawns.
- * Each UI element (storage bar, item slot, progress indicator, button) occupies
+ * Each UI element (storage bar, item slot, progress indicator, button, text)
+ * occupies
  * one or more container slots and is (re)rendered from the current state on
  * every UI update. Filler slots hold tagged "UI items" so real items placed by
  * the player can be told apart and removed.
@@ -22,6 +23,8 @@ import {
   UiProgressIndicatorElementDefinition,
   UiProgressIndicatorElementUpdateOptions,
   UiStorageBarElementUpdateOptions,
+  UiTextElementDefinition,
+  UiTextElementUpdateOptions,
 } from "@/public_api/src";
 import { getMachineEntityBlockUniqueId } from "@/public_api/src/machine_data_internal";
 import { logWarn, raise } from "../log";
@@ -47,6 +50,7 @@ import {
 } from "./open_uis";
 import { handleProgressIndicator } from "./progress_indicators";
 import { handleBarItems } from "./storage_bars";
+import { handleText } from "./text";
 import "./ui_items";
 
 export { showItemSlotChange, flushItemSlotsFromContainer } from "./item_slots";
@@ -185,6 +189,39 @@ function drawProgressIndicatorElement(
     elementDescription,
     updateOptions?.value ?? options.defaults?.value,
     updateOptions?.label ?? options.defaults?.label,
+  );
+}
+
+/**
+ * Normalizes a text element's `updateUi` value: a string is shorthand for
+ * `{ text }`.
+ * @remarks
+ * Checked at runtime, like {@link toProgressIndicatorUpdateOptions}: anything
+ * that isn't a string or an object falls back to the element's defaults.
+ */
+function toTextUpdateOptions(
+  raw: unknown,
+): UiTextElementUpdateOptions | undefined {
+  if (typeof raw === "string") return { text: raw };
+  if (typeof raw === "object" && raw !== null) return raw;
+  return undefined;
+}
+
+function drawTextElement(
+  inventory: Container,
+  options: UiTextElementDefinition,
+  viewers: UiViewers,
+  elementDescription: string,
+  raw: unknown,
+): void {
+  const updateOptions = toTextUpdateOptions(raw);
+
+  handleText(
+    inventory,
+    options,
+    viewers,
+    elementDescription,
+    updateOptions?.text ?? options.defaults?.text,
   );
 }
 
@@ -339,6 +376,7 @@ async function renderMachineUi(
   const progressIndicators = updateUiResult?.progressIndicators ?? {};
   const buttons = updateUiResult?.buttons ?? {};
   const storageBars = updateUiResult?.storageBars ?? {};
+  const texts = updateUiResult?.texts ?? {};
 
   const inventory = getUiContainer(entity);
   if (!inventory) return;
@@ -390,6 +428,15 @@ async function renderMachineUi(
           (presser) => {
             onMachineButtonPressed(definition, ui, presser, id);
           },
+        );
+        break;
+      case "text":
+        drawTextElement(
+          inventory,
+          options,
+          viewers,
+          elementDescription,
+          texts[id],
         );
         break;
     }
@@ -582,6 +629,7 @@ async function renderStandaloneUi(session: OpenStandaloneUi): Promise<void> {
 
   const progressIndicators = updateUiResult?.progressIndicators ?? {};
   const buttons = updateUiResult?.buttons ?? {};
+  const texts = updateUiResult?.texts ?? {};
 
   const inventory = getUiContainer(entity);
   if (!inventory) return;
@@ -612,6 +660,15 @@ async function renderStandaloneUi(session: OpenStandaloneUi): Promise<void> {
           (presser) => {
             onStandaloneButtonPressed(session, id, presser);
           },
+        );
+        break;
+      case "text":
+        drawTextElement(
+          inventory,
+          options,
+          viewers,
+          elementDescription,
+          texts[id],
         );
         break;
       case "storageBar":

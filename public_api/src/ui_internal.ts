@@ -15,6 +15,12 @@ export const DEFAULT_UI_UPDATE_INTERVAL = 4;
 export const DEFAULT_STORAGE_BAR_SIZE = 4;
 
 /**
+ * How many slots a text element uses when its definition doesn't say.
+ * @internal
+ */
+export const DEFAULT_TEXT_SIZE = 1;
+
+/**
  * Checks a UI definition's `updateInterval` before it is registered.
  * @internal
  * @param registering What is being registered, for the error, e.g. "machine
@@ -47,6 +53,10 @@ export function getUiElementSlots(element: UiElementDefinition): number[] {
   switch (element.type) {
     case "storageBar": {
       const size = element.size ?? DEFAULT_STORAGE_BAR_SIZE;
+      return Array.from({ length: size }, (_, i) => element.startIndex + i);
+    }
+    case "text": {
+      const size = element.size ?? DEFAULT_TEXT_SIZE;
       return Array.from({ length: size }, (_, i) => element.startIndex + i);
     }
     case "itemSlot":
@@ -105,17 +115,18 @@ export function validateUiElements(
       );
     }
 
+    const expectSize = (size: number | undefined): void => {
+      if (size !== undefined && (!Number.isInteger(size) || size < 1)) {
+        fail(
+          `Expected 'size' of the element '${elementId}' to be a positive integer but got ${String(size)}.`,
+        );
+      }
+    };
+
     switch (element.type) {
       case "storageBar": {
         expectSlotIndex(elementId, "startIndex", element.startIndex);
-        if (
-          element.size !== undefined &&
-          (!Number.isInteger(element.size) || element.size < 1)
-        ) {
-          fail(
-            `Expected 'size' of the element '${elementId}' to be a positive integer but got ${String(element.size)}.`,
-          );
-        }
+        expectSize(element.size);
 
         // The same check registerStorageType makes on a storage type's own
         // texture: a bar divides its capacity by the segment count.
@@ -149,6 +160,10 @@ export function validateUiElements(
       case "button":
         expectSlotIndex(elementId, "index", element.index);
         break;
+      case "text":
+        expectSlotIndex(elementId, "startIndex", element.startIndex);
+        expectSize(element.size);
+        break;
     }
 
     for (const slot of getUiElementSlots(element)) {
@@ -179,6 +194,7 @@ export const MACHINE_UI_UPDATE_RESULT_KEYS: UiUpdateResultKeys = {
   storageBars: "storageBar",
   progressIndicators: "progressIndicator",
   buttons: "button",
+  texts: "text",
 };
 
 /**
@@ -188,6 +204,7 @@ export const MACHINE_UI_UPDATE_RESULT_KEYS: UiUpdateResultKeys = {
 export const STANDALONE_UI_UPDATE_RESULT_KEYS: UiUpdateResultKeys = {
   progressIndicators: "progressIndicator",
   buttons: "button",
+  texts: "text",
 };
 
 /**

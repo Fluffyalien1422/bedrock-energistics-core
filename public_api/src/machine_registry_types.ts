@@ -201,11 +201,10 @@ export interface UiButtonElementUpdateOptions {
    * The name tag for the item.
    * @beta
    * @remarks
-   * Names longer than 255 characters are truncated.
+   * Formatting codes are allowed. Names longer than 253 characters are
+   * truncated.
    *
-   * A JSON UI label can show the name (and lore) of a button that isn't drawn
-   * as a slot, with `slot_text`, so a button can also be used to carry text.
-   * Custom names display in italics; start the name with `§r` to cancel that.
+   * For text that isn't a button's, use a `text` element.
    */
   name?: string;
   /**
@@ -246,6 +245,56 @@ export interface UiButtonElementDefinition {
 }
 
 /**
+ * Dynamic configuration options for a text UI element.
+ * @beta
+ * @see {@link MachineDefinitionHandlers.updateUi}, {@link StandaloneUiDefinitionHandlers.updateUi}.
+ */
+export interface UiTextElementUpdateOptions {
+  /**
+   * The text to show. Formatting codes are allowed.
+   * @beta
+   * @remarks
+   * Text longer than one item name tag is split across the element's slots,
+   * at a line break or a space where possible. Each slot's text is a separate
+   * label in JSON UI, so a split shows as a line break, and formatting codes
+   * are carried over it. Text that doesn't fit in `size` slots is cut off,
+   * with a warning in the content log.
+   * @default ""
+   */
+  text?: string;
+}
+
+/**
+ * Options for defining a text UI element: text for a JSON UI label to show,
+ * such as a page of a book.
+ * @beta
+ * @remarks
+ * The text is carried by the name tags of the items in `size` slots, so draw
+ * it with the `slot_text_block` JSON UI element rather than as slots. An item
+ * name tag holds about 250 characters of text, so give longer text more slots.
+ */
+export interface UiTextElementDefinition {
+  type: "text";
+  /**
+   * The index of the first slot of this element in the JSON UI.
+   * @beta
+   */
+  startIndex: number;
+  /**
+   * The number of slots to split the text across. `slot_text_block` shows up
+   * to 8.
+   * @beta
+   * @default 1
+   */
+  size?: number;
+  /**
+   * Default values to fill in any `undefined` values returned by `updateUi`.
+   * @beta
+   */
+  defaults?: UiTextElementUpdateOptions;
+}
+
+/**
  * See each element type for more information.
  * @beta
  */
@@ -253,7 +302,8 @@ export type UiElementDefinition =
   | UiStorageBarElementDefinition
   | UiItemSlotElementDefinition
   | UiProgressIndicatorElementDefinition
-  | UiButtonElementDefinition;
+  | UiButtonElementDefinition
+  | UiTextElementDefinition;
 
 /**
  * Defines UI elements and their configuration for a machine or a standalone
@@ -526,6 +576,12 @@ export interface MachineUpdateUiHandlerRes {
    * @beta
    */
   buttons?: Record<string, UiButtonElementUpdateOptions>;
+  /**
+   * Updates for text elements, keyed by element ID. The value is either the
+   * text, or options holding it. A string is shorthand for `{ text: string }`.
+   * @beta
+   */
+  texts?: Record<string, string | UiTextElementUpdateOptions>;
 }
 
 /**

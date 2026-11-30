@@ -3,6 +3,7 @@ import {
   UiButtonElementUpdateOptions,
   UiOptions,
   UiProgressIndicatorElementUpdateOptions,
+  UiTextElementUpdateOptions,
 } from "./machine_registry_types.js";
 
 // -- description --
@@ -31,8 +32,9 @@ export interface StandaloneUiDefinitionDescription {
    * The UI's elements.
    * @beta
    * @remarks
-   * Only `button` and `progressIndicator` elements are supported. Storage bars
-   * and item slots read a machine block's data, so they need a machine.
+   * Only `button`, `progressIndicator` and `text` elements are supported.
+   * Storage bars and item slots read a machine block's data, so they need a
+   * machine.
    */
   ui: UiOptions;
   /**
@@ -138,6 +140,12 @@ export interface StandaloneUiUpdateUiHandlerRes {
    * @beta
    */
   buttons?: Record<string, UiButtonElementUpdateOptions>;
+  /**
+   * Updates for text elements, keyed by element ID. The value is either the
+   * text, or options holding it. A string is shorthand for `{ text: string }`.
+   * @beta
+   */
+  texts?: Record<string, string | UiTextElementUpdateOptions>;
 }
 
 /**

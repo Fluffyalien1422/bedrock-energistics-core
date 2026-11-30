@@ -14,7 +14,11 @@ import { isUiItem } from "../data";
 import { logWarn } from "../log";
 import { tryCreateItemStack } from "../utils/item";
 import { UiViewers } from "./open_uis";
-import { findSlotChanger, reclaimUiSlotChange } from "./ui_items";
+import {
+  findSlotChanger,
+  reclaimUiSlotChange,
+  UI_ITEM_NAME_PREFIX,
+} from "./ui_items";
 
 const PROGRESS_INDICATOR_PRESET_MAX_VALUES: Record<
   UiProgressIndicatorPreset,
@@ -23,12 +27,6 @@ const PROGRESS_INDICATOR_PRESET_MAX_VALUES: Record<
   arrow: 16,
   flame: 13,
 };
-
-/**
- * Prefix for label name tags. It resets the styling the client applies to
- * custom-named items, as storage bar labels do.
- */
-const LABEL_PREFIX = "§r";
 
 /**
  * Renders a progress indicator (e.g. an arrow or flame) at its frame
@@ -99,7 +97,7 @@ export function handleProgressIndicator(
 
   if (label !== undefined) {
     item.nameTag = fitItemNameTag(
-      LABEL_PREFIX + label,
+      UI_ITEM_NAME_PREFIX + label,
       elementDescription,
       logWarn,
     );

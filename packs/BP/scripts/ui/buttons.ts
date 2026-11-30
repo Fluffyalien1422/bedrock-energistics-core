@@ -16,7 +16,11 @@ import { UI_ITEM_COPY_LORE_MARKER, UI_ITEM_TAG } from "../data";
 import { logWarn } from "../log";
 import { tryCreateItemStack } from "../utils/item";
 import { UiViewers } from "./open_uis";
-import { findSlotChanger, reclaimUiSlotChange } from "./ui_items";
+import {
+  findSlotChanger,
+  reclaimUiSlotChange,
+  UI_ITEM_NAME_PREFIX,
+} from "./ui_items";
 
 /** The most lore lines an item accepts. `ItemStack.setLore` throws past it. */
 const MAX_LORE_LINES = 20;
@@ -128,7 +132,11 @@ function createButtonItem(
   }
 
   if (content.name !== undefined) {
-    item.nameTag = fitItemNameTag(content.name, elementDescription, logWarn);
+    item.nameTag = fitItemNameTag(
+      UI_ITEM_NAME_PREFIX + content.name,
+      elementDescription,
+      logWarn,
+    );
   }
 
   // An item that isn't a UI item is shown as a copy the player can't keep: the

@@ -10,6 +10,14 @@ import { ItemStack, Player, world } from "@minecraft/server";
 import { isUiItem } from "../data";
 
 /**
+ * Prefix for the name tags Bedrock Energistics Core gives UI items from an
+ * add-on's text: button names, progress indicator labels and text elements.
+ * It resets the italics the client gives custom-named items, as storage bar
+ * labels do.
+ */
+export const UI_ITEM_NAME_PREFIX = "§r";
+
+/**
  * Removes every UI item from the player's cursor and inventory.
  * @remarks
  * Call this after the player has taken something out of a UI. The cursor is

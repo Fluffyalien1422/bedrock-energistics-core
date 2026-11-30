@@ -30,7 +30,11 @@ import {
 /**
  * The UI element types a standalone UI supports.
  */
-const STANDALONE_UI_ELEMENT_TYPES = ["progressIndicator", "button"] as const;
+const STANDALONE_UI_ELEMENT_TYPES = [
+  "progressIndicator",
+  "button",
+  "text",
+] as const;
 
 /**
  * value should be `undefined` if the standalone UI does not exist

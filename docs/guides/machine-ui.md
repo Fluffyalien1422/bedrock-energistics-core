@@ -201,4 +201,33 @@ Besides `itemId` and `name`, a button's update options can set:
 
 A button can also show an item without the `fluffyalien_energisticscore:ui_item` tag, such as `minecraft:diamond`. It is shown as a copy the player can't keep: the copy gets a blank, marked last lore line, and Bedrock Energistics Core removes it if it ever leaves the container.
 
-Drawn with `container_slot_nobg_noclick`, a button becomes an icon the player can't click. The `slot_text` element shows a button's name and lore as a label, so a button can also carry text. See {@link UiButtonElementUpdateOptions} and [Standalone UIs](standalone-ui.md).
+Drawn with `container_slot_nobg_noclick`, a button becomes an icon the player can't click. See {@link UiButtonElementUpdateOptions}.
+
+## Text
+
+A text element shows text in the UI, such as a description or a page of a book. Its text is carried by the name tags of the items in its slots, and the `slot_text_block` JSON UI element shows them as a column of labels, without drawing the slots.
+
+```js
+// In the element definitions:
+status: { type: "text", startIndex: 6, size: 2 },
+
+// In `updateUi`'s result:
+texts: {
+  status: "§aRunning§r\nProcessing cobblestone into gravel.",
+},
+```
+
+An item name tag holds about 250 characters, so text longer than that is split across the element's `size` slots, at a line break or a space where possible. Each slot's text is its own label, so a split shows as a line break, and formatting codes carry over it. Text that doesn't fit is cut off, with a warning in the content log. See {@link UiTextElementUpdateOptions}.
+
+```json
+{
+  "status@fluffyalien_energisticscore:common_v2.slot_text_block": {
+    "$start_index": 6,
+    "$size": 2,
+    "size": [120, "100%c"],
+    "offset": [8, 48]
+  }
+}
+```
+
+Give the block a width that doesn't depend on its children, since the labels wrap to the width they are given. See the [JSON UI Reference](../json-ui-ref.md).

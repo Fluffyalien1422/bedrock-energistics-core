@@ -40,6 +40,7 @@ const MACHINE_UI_ELEMENT_TYPES = [
   "itemSlot",
   "progressIndicator",
   "button",
+  "text",
 ] as const;
 
 /**
