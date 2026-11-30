@@ -9,11 +9,12 @@ import {
   UiProgressIndicatorPreset,
 } from "@/public_api/src";
 import { fitItemNameTag } from "@/public_api/src/name_tag_internal";
-import { Container, ItemStack, Player } from "@minecraft/server";
+import { Container, ItemStack } from "@minecraft/server";
 import { isUiItem } from "../data";
 import { logWarn } from "../log";
 import { tryCreateItemStack } from "../utils/item";
-import { clearUiItemsFromPlayer } from "./ui_items";
+import { UiViewers } from "./open_uis";
+import { findSlotChanger, reclaimUiSlotChange } from "./ui_items";
 
 const PROGRESS_INDICATOR_PRESET_MAX_VALUES: Record<
   UiProgressIndicatorPreset,
@@ -40,7 +41,7 @@ const LABEL_PREFIX = "§r";
 export function handleProgressIndicator(
   inventory: Container,
   element: UiProgressIndicatorElementDefinition,
-  player: Player,
+  viewers: UiViewers,
   elementDescription: string,
   value = 0,
   label?: string,
@@ -56,13 +57,11 @@ export function handleProgressIndicator(
   const invalidValue =
     value < 0 || value > maxValue || !Number.isInteger(value);
 
+  // A player took the frame, or swapped a real item in.
   const inventoryItem = inventory.getItem(element.index);
   if (!inventoryItem || !isUiItem(inventoryItem)) {
-    clearUiItemsFromPlayer(player);
-
-    if (inventoryItem) {
-      player.dimension.spawnItem(inventoryItem, player.location);
-    }
+    const changer = findSlotChanger(viewers, isUiItem);
+    if (changer) reclaimUiSlotChange(changer, inventoryItem);
   }
 
   if (invalidValue) {

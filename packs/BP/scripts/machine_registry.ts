@@ -20,6 +20,7 @@ import { makeSerializableDimensionLocation } from "@/public_api/src/serialize_ut
 import { ipcInvoke, ipcSend } from "./ipc_wrapper";
 import { MachineNetwork } from "./network";
 import { createNetworkDataPayload } from "./network_ipc";
+import { InternalRegisteredStandaloneUi } from "./standalone_ui_registry";
 
 const machineRegistry = new Map<string, InternalRegisteredMachine>();
 // Maps a machine's UI-entity type id back to its block type id, so entity
@@ -208,6 +209,18 @@ export function registerMachineListener(payload: ipc.SerializableValue): null {
     raisePublic(
       PublicErrorType.RegistrationConflict,
       `Failed to register machine '${data.id}'. The attached machine entity '${data.entityTypeId}' is already attached to the machine '${entityExistingAttachment}'.`,
+    );
+  }
+
+  // Nor can a standalone UI's entity be a machine's: both would handle its
+  // container opening.
+  const standaloneUi = InternalRegisteredStandaloneUi.getByEntityTypeId(
+    data.entityTypeId,
+  );
+  if (standaloneUi) {
+    raisePublic(
+      PublicErrorType.RegistrationConflict,
+      `Failed to register machine '${data.id}'. The entity '${data.entityTypeId}' is the entity of the standalone UI '${standaloneUi.id}'.`,
     );
   }
 

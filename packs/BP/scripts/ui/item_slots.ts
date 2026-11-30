@@ -28,11 +28,19 @@ import {
   InternalRegisteredMachine,
 } from "../machine_registry";
 import {
+  addUiViewer,
   getUiContainer,
   isUiElementInContainer,
+  OpenMachineUi,
   openMachineUis,
+  pruneUiViewers,
+  UiViewers,
 } from "./open_uis";
-import { clearUiItemsFromPlayer } from "./ui_items";
+import {
+  clearUiItemsFromPlayer,
+  findSlotChanger,
+  returnItemToPlayer,
+} from "./ui_items";
 
 /**
  * Block -> UI: overwrites the container slot with the block's stored item. Used
@@ -56,7 +64,7 @@ function pushItemSlotToContainer(
 
 /**
  * UI -> block: writes whatever the player left in the container slot back to
- * the block, rejecting disallowed items (spawned back to the player) and
+ * the block, rejecting disallowed items (given back to the player) and
  * ignoring UI filler items. Used whenever the UI is open and past its first
  * pass, since the container is the source of truth from then on.
  */
@@ -65,16 +73,22 @@ function syncItemSlotToBlock(
   inventory: Container,
   elementId: string,
   element: UiItemSlotElementDefinition,
-  player: Player,
+  viewers: UiViewers,
 ): void {
   const expectedMachineItem = getMachineSlotItem(block, elementId);
 
   const containerSlot = inventory.getSlot(element.index);
 
+  // Whoever took the empty-slot placeholder out, if anyone did.
+  const takeBackPlaceholder = (): void => {
+    const changer = findSlotChanger(viewers, isUiItem);
+    if (changer) clearUiItemsFromPlayer(changer);
+  };
+
   // An empty slot means the player took the item out; clear the stored item and
   // drop the empty-slot placeholder back in.
   if (!containerSlot.hasItem()) {
-    clearUiItemsFromPlayer(player);
+    takeBackPlaceholder();
     setMachineSlotItem(block, elementId, undefined, {
       showInUi: false,
     });
@@ -109,7 +123,7 @@ function syncItemSlotToBlock(
     return;
   }
 
-  clearUiItemsFromPlayer(player);
+  takeBackPlaceholder();
 
   const isAllowed =
     element.allowedItems?.includes(containerSlot.typeId) ?? true;
@@ -117,7 +131,14 @@ function syncItemSlotToBlock(
     setMachineSlotItem(block, elementId, undefined, {
       showInUi: false,
     });
-    player.dimension.spawnItem(containerSlot.getItem()!, player.location);
+    // Back to whoever put it in, as far as that can be told: the player
+    // holding what was in the slot before, or the most recent viewer.
+    const changer = findSlotChanger(viewers, isUiItem);
+    if (changer) {
+      returnItemToPlayer(changer, containerSlotItemStack);
+    } else {
+      block.dimension.spawnItem(containerSlotItemStack, block.center());
+    }
     containerSlot.setItem(
       optionalMachineItemStackToItemStack(undefined, element.emptyItemId),
     );
@@ -191,12 +212,13 @@ export function showItemSlotChange(block: Block, slotId: string): void {
  * already shown in it as they are made (see {@link showItemSlotChange}), so
  * whatever is in a slot is what the machine put there plus whatever the player
  * did to it - which is exactly what the block should be storing.
+ * @param viewers The players who have the UI open. See {@link UiViewers}.
  * @param init `true` for the first pass when the UI opens, which seeds the slots
  * from the block rather than reading them from the container.
  */
 export function updateItemSlots(
   entity: Entity,
-  player: Player,
+  viewers: UiViewers,
   init: boolean,
 ): void {
   if (entity.hasTag(MACHINE_ENTITY_NO_UPDATE_UI_TAG)) return;
@@ -226,7 +248,7 @@ export function updateItemSlots(
       continue;
     }
 
-    syncItemSlotToBlock(block, inventory, id, options, player);
+    syncItemSlotToBlock(block, inventory, id, options, viewers);
   }
 }
 
@@ -246,24 +268,44 @@ export function updateItemSlots(
  */
 export function flushItemSlotsFromContainer(block: Block): void {
   const ui = openMachineUis.get(getBlockUniqueId(block));
-  if (!ui?.entity.isValid || !ui.player.isValid) return;
+  if (!ui?.entity.isValid || !pruneUiViewers(ui.viewers)) return;
 
   // Identical to what an update tick does, so there is no separate pass here:
   // running one early is exactly what "flush" means. updateItemSlots resolves
   // the machine from the entity and checks the block still matches it, which
   // also covers the block having been replaced since the UI was opened.
-  updateItemSlots(ui.entity, ui.player, false);
+  updateItemSlots(ui.entity, ui.viewers, false);
 }
 
 /**
- * Starts tracking a machine's UI as open, and seeds its item slots from the
- * block.
+ * Records that a player has opened a machine's UI. If nobody else has it open,
+ * starts tracking it and seeds its item slots from the block.
  * @remarks
  * Synchronous, and called as the container opens, so that the player cannot
  * take an item out before the seeding overwrites the slot with the block's
  * stored item.
+ *
+ * A player opening a UI someone else already has open shares their container,
+ * which is already seeded and may hold changes the block hasn't caught up with
+ * yet. Seeding it again would overwrite those changes, so it is synced to the
+ * block instead.
+ * @returns The open UI, and whether this player is its first viewer.
  */
-export function openMachineUi(entity: Entity, player: Player): void {
-  openMachineUis.set(getMachineEntityBlockUniqueId(entity), { entity, player });
-  updateItemSlots(entity, player, true);
+export function openMachineUi(
+  entity: Entity,
+  player: Player,
+): { ui: OpenMachineUi; isFirstViewer: boolean } {
+  const uid = getMachineEntityBlockUniqueId(entity);
+
+  const ui = openMachineUis.get(uid);
+  if (ui?.entity.id === entity.id && pruneUiViewers(ui.viewers)) {
+    addUiViewer(ui.viewers, player);
+    updateItemSlots(entity, ui.viewers, false);
+    return { ui, isFirstViewer: false };
+  }
+
+  const newUi: OpenMachineUi = { entity, viewers: [player] };
+  openMachineUis.set(uid, newUi);
+  updateItemSlots(entity, newUi.viewers, true);
+  return { ui: newUi, isFirstViewer: true };
 }

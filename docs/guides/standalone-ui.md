@@ -8,7 +8,7 @@ A standalone UI is a chest UI that isn't part of a machine, such as a menu opene
 
 - There is no block. Your add-on spawns the entity and decides how the player opens it.
 - Only `button` and `progressIndicator` elements are supported. Storage bars and item slots read a machine block's data.
-- The `updateUi` handler and `onButtonPressed` event get the ID of the player who has the UI open, so the UI can show something different to each player.
+- The `updateUi` handler and `onButtonPressed` event get a player's ID, so the UI can show something different to each player.
 
 A machine with a UI doesn't need any of this. Give the machine definition `description.ui` instead.
 
@@ -17,12 +17,15 @@ A machine with a UI doesn't need any of this. Give the machine definition `descr
 A standalone UI entity needs:
 
 - a `minecraft:inventory` component large enough for every element
-- the `fluffyalien_energisticscore:standalone_ui_entity` type family, and not the machine entity one
 - a collision box, so the player can interact with it
+
+It can't also be a machine's entity.
 
 Give the inventory exactly as many slots as the elements use. An empty slot is one a player can put their own items into, and those items are lost when the entity is removed. The first time the UI is opened, the content log warns about an inventory that is too small or has unused slots. As with a machine, no two elements can use the same slot.
 
-Each entity type can belong to only one standalone UI. Bedrock Energistics Core tracks one player per entity, the last one to open it, so give each player their own entity if the UI's content depends on the player. Taming the entity to that player and setting `restrict_to_owner` on its inventory stops anyone else from opening it.
+Each entity type can belong to only one standalone UI.
+
+Several players can have one entity's UI open at once, and they all see the same container. `updateUi` is given the player who opened it most recently, and `onButtonPressed` the player who pressed the button. So if the UI's content depends on the player, give each player their own entity. Taming the entity to that player and setting `restrict_to_owner` on its inventory stops anyone else from opening it.
 
 ```json
 {
@@ -39,10 +42,6 @@ Each entity type can belong to only one standalone UI. Bedrock Energistics Core 
         "inventory_size": 3,
         // Only the player the entity is tamed to can open it.
         "restrict_to_owner": true
-      },
-      "minecraft:type_family": {
-        // Standalone UI entities must have this type family.
-        "family": ["fluffyalien_energisticscore:standalone_ui_entity"]
       },
       "minecraft:tameable": {
         "probability": 0
@@ -75,7 +74,7 @@ A script can't open a container for a player, so the player has to interact with
 - Spawn it in a fixed spot that the player clicks, as a machine does.
 - To open the UI from an item, keep the entity just in front of the player's face, teleporting it every tick while they hold the item. Using the item then interacts with the entity instead.
 
-To close the UI from a script, remove the entity.
+To close the UI from a script, remove the entity. To react to the UI opening or closing, for example to remove a player's entity once they close it, use Minecraft's `world.afterEvents.entityContainerOpened` and `entityContainerClosed` events.
 
 ## Registering
 

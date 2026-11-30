@@ -18,6 +18,7 @@ import {
 } from "@/public_api/src/standalone_ui_registry_internal";
 import { ipcInvoke, ipcSend } from "./ipc_wrapper";
 import { logWarn, raise, raisePublic } from "./log";
+import { getMachineIdFromEntityId } from "./machine_registry";
 
 const standaloneUiRegistry = new Map<string, InternalRegisteredStandaloneUi>();
 // Maps a standalone UI's entity type id back to the UI's id, so container
@@ -112,6 +113,16 @@ export function registerStandaloneUiListener(
     raisePublic(
       PublicErrorType.RegistrationConflict,
       `Failed to register standalone UI '${data.id}'. The entity '${data.entityId}' is already attached to the standalone UI '${existingAttachment}'.`,
+    );
+  }
+
+  // Nor can a machine's entity be a standalone UI: both would handle its
+  // container opening.
+  const machineId = getMachineIdFromEntityId(data.entityId);
+  if (machineId) {
+    raisePublic(
+      PublicErrorType.RegistrationConflict,
+      `Failed to register standalone UI '${data.id}'. The entity '${data.entityId}' is the entity of the machine '${machineId}'.`,
     );
   }
 

@@ -1,8 +1,8 @@
 /**
- * Which UIs are open, and how to reach the container behind one. A UI is the
- * inventory of its backing entity (see machine.ts for machines; a standalone
- * UI's entity is spawned by the add-on that registered it), so anything that
- * draws or reads a UI needs both of these.
+ * Which UIs are open, who has them open, and how to reach the container behind
+ * one. A UI is the inventory of its backing entity (see machine.ts for
+ * machines; a standalone UI's entity is spawned by the add-on that registered
+ * it), so anything that draws or reads a UI needs both of these.
  */
 
 import { Container, Entity, Player } from "@minecraft/server";
@@ -12,23 +12,80 @@ import { logWarn } from "../log";
 import { InternalRegisteredStandaloneUi } from "../standalone_ui_registry";
 
 /**
+ * The players who have a UI open, in the order they opened it, so the last is
+ * the most recent.
+ * @remarks
+ * A container can be open for several players at once, and a UI stays open
+ * until the last of them closes it.
+ */
+export type UiViewers = Player[];
+
+/**
+ * Records that a player has opened a UI, as its most recent viewer.
+ */
+export function addUiViewer(viewers: UiViewers, player: Player): void {
+  removeUiViewer(viewers, player);
+  viewers.push(player);
+}
+
+function removeUiViewer(viewers: UiViewers, player: Entity): void {
+  const index = viewers.findIndex((viewer) => viewer.id === player.id);
+  if (index !== -1) viewers.splice(index, 1);
+}
+
+/**
+ * Drops the viewers who are no longer valid, e.g. because they left the game,
+ * which closes the UI for them without a close event.
+ * @returns Whether anyone still has the UI open.
+ */
+export function pruneUiViewers(viewers: UiViewers): boolean {
+  for (let i = viewers.length - 1; i >= 0; i--) {
+    if (!viewers[i].isValid) viewers.splice(i, 1);
+  }
+  return viewers.length > 0;
+}
+
+/**
+ * Records that a player has closed a UI.
+ * @param closer Who closed it, from the close event. If the event doesn't say,
+ * the UI is treated as closed for everyone, since there is no telling who is
+ * left.
+ * @returns Whether nobody has the UI open any more, so it should stop being
+ * tracked.
+ */
+export function closeUiForViewer(
+  viewers: UiViewers,
+  closer: Entity | undefined,
+): boolean {
+  if (closer) {
+    removeUiViewer(viewers, closer);
+  } else {
+    viewers.length = 0;
+  }
+  return !pruneUiViewers(viewers);
+}
+
+/**
+ * An open machine UI.
+ */
+export interface OpenMachineUi {
+  entity: Entity;
+  viewers: UiViewers;
+}
+
+/**
  * The machine UIs that are currently open.
  *
  * key = block uid (see getBlockUniqueId)
- * value = the machine entity and the last player to open it
  */
-export const openMachineUis = new Map<
-  string,
-  { entity: Entity; player: Player }
->();
+export const openMachineUis = new Map<string, OpenMachineUi>();
 
 /**
  * An open standalone UI.
  */
 export interface OpenStandaloneUi {
   entity: Entity;
-  /** The last player to open it. */
-  player: Player;
+  viewers: UiViewers;
   definition: InternalRegisteredStandaloneUi;
 }
 

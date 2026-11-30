@@ -8,17 +8,13 @@ import {
   StorageTypeTexturePreset,
 } from "@/public_api/src";
 import { fitItemNameTag } from "@/public_api/src/name_tag_internal";
-import {
-  Container,
-  DimensionLocation,
-  ItemStack,
-  Player,
-} from "@minecraft/server";
+import { Container, DimensionLocation, ItemStack } from "@minecraft/server";
 import { getMachineStorage, isUiItem } from "../data";
 import { logWarn } from "../log";
 import { InternalRegisteredStorageType } from "../storage_type_registry";
 import { tryCreateItemStack } from "../utils/item";
-import { clearUiItemsFromPlayer } from "./ui_items";
+import { UiViewers } from "./open_uis";
+import { findSlotChanger, reclaimUiSlotChange } from "./ui_items";
 
 /**
  * How many fill levels one slot of a bar has when its texture doesn't say. This
@@ -152,7 +148,7 @@ export function handleBarItems(
   location: DimensionLocation,
   inventory: Container,
   startIndex: number,
-  player: Player,
+  viewers: UiViewers,
   elementDescription: string,
   size = 4,
   maxStorage: number,
@@ -160,22 +156,17 @@ export function handleBarItems(
   label?: string,
   textureOverride?: StorageTypeTextureDescription | StorageTypeTexturePreset,
 ): void {
-  // If any bar slot holds something that isn't a UI item, the player managed to
-  // drop a real item in - give it back and clear it before redrawing. One stray
-  // item is enough to trigger the cleanup, hence the break.
+  // A bar slot that doesn't hold a UI item means a player took a segment, or
+  // swapped a real item in. Clean up after them before the redraw overwrites
+  // the slot.
   for (let i = startIndex; i < startIndex + size; i++) {
     const inventoryItem = inventory.getItem(i);
     if (inventoryItem && isUiItem(inventoryItem)) {
       continue;
     }
 
-    clearUiItemsFromPlayer(player);
-
-    if (inventoryItem) {
-      player.dimension.spawnItem(inventoryItem, player.location);
-    }
-
-    break;
+    const changer = findSlotChanger(viewers, isUiItem);
+    if (changer) reclaimUiSlotChange(changer, inventoryItem);
   }
 
   if (type === "_disabled") {

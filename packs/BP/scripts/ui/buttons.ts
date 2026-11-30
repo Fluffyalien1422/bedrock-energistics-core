@@ -12,10 +12,11 @@
 
 import { Container, ItemStack, Player, RawMessage } from "@minecraft/server";
 import { fitItemNameTag } from "@/public_api/src/name_tag_internal";
-import { isUiItem, UI_ITEM_COPY_LORE_MARKER, UI_ITEM_TAG } from "../data";
+import { UI_ITEM_COPY_LORE_MARKER, UI_ITEM_TAG } from "../data";
 import { logWarn } from "../log";
 import { tryCreateItemStack } from "../utils/item";
-import { clearUiItemsFromPlayer, returnItemToPlayer } from "./ui_items";
+import { UiViewers } from "./open_uis";
+import { findSlotChanger, reclaimUiSlotChange } from "./ui_items";
 
 /** The most lore lines an item accepts. `ItemStack.setLore` throws past it. */
 const MAX_LORE_LINES = 20;
@@ -167,16 +168,31 @@ export function forgetDrawnButtons(entityId: string): void {
 }
 
 /**
+ * Whether `item` is the button item that was drawn, or part of its stack.
+ * @remarks
+ * Ignores the amount: a player can take half a stack.
+ */
+function isDrawnButtonItem(item: ItemStack, drawnItem: ItemStack): boolean {
+  return (
+    item.typeId === drawnItem.typeId &&
+    item.nameTag === drawnItem.nameTag &&
+    JSON.stringify(item.getRawLore()) === JSON.stringify(drawnItem.getRawLore())
+  );
+}
+
+/**
  * Checks one button slot for a press: any difference from what was last drawn
- * there. On a press, takes back the button item from the player, gives back
- * anything they swapped in, puts the drawn item back, and calls `onPress`.
+ * there. On a press, works out which viewer pressed it, takes the button item
+ * back from them, gives back anything they swapped in, puts the drawn item
+ * back, and calls `onPress` with them.
+ * @param viewers The players who have the UI open. See {@link UiViewers}.
  */
 export function checkButtonPress(
   inventory: Container,
   entityId: string,
   index: number,
-  player: Player,
-  onPress: () => void,
+  viewers: UiViewers,
+  onPress: (presser: Player) => void,
 ): void {
   const drawn = drawnButtons.get(entityId)?.get(index);
   if (!drawn) return;
@@ -184,13 +200,19 @@ export function checkButtonPress(
   const current = inventory.getItem(index);
   if (itemSignature(current) === drawn.placed) return;
 
-  clearUiItemsFromPlayer(player);
-  if (current && !isUiItem(current)) {
-    returnItemToPlayer(player, current);
-  }
-  inventory.setItem(index, drawn.item?.clone());
+  const drawnItem = drawn.item;
+  const presser = findSlotChanger(
+    viewers,
+    (item) => !!drawnItem && isDrawnButtonItem(item, drawnItem),
+  );
 
-  onPress();
+  inventory.setItem(index, drawnItem?.clone());
+
+  // Nobody has the UI open any more, so nobody is holding the button item.
+  if (!presser) return;
+
+  reclaimUiSlotChange(presser, current);
+  onPress(presser);
 }
 
 /**
@@ -207,12 +229,12 @@ export function handleButton(
   inventory: Container,
   entityId: string,
   index: number,
-  player: Player,
+  viewers: UiViewers,
   elementDescription: string,
   content: ButtonContent,
-  onPress: () => void,
+  onPress: (presser: Player) => void,
 ): void {
-  checkButtonPress(inventory, entityId, index, player, onPress);
+  checkButtonPress(inventory, entityId, index, viewers, onPress);
 
   const requested = JSON.stringify(content);
 

@@ -44,6 +44,56 @@ export function returnItemToPlayer(player: Player, item: ItemStack): void {
   }
 }
 
+/**
+ * Works out which of a UI's viewers changed one of its slots: the one holding
+ * the item that was taken from it, on their cursor or, failing that, in their
+ * inventory. Falls back to the viewer who opened the UI most recently.
+ * @remarks
+ * A container has no event saying who changed a slot, and several players can
+ * have one open at once. Whoever took the item that was in the slot is holding
+ * it, unless they dropped it or quick-moved it and it has already been swept
+ * up, which is when the fallback is used.
+ * @param viewers The players who have the UI open, in the order they opened
+ * it.
+ * @param isTakenItem Tells the item that was in the slot from anything else.
+ */
+export function findSlotChanger(
+  viewers: readonly Player[],
+  isTakenItem: (item: ItemStack) => boolean,
+): Player | undefined {
+  for (const viewer of viewers) {
+    const cursorItem = viewer.getComponent("cursor_inventory")?.item;
+    if (cursorItem && isTakenItem(cursorItem)) return viewer;
+  }
+
+  for (const viewer of viewers) {
+    const inventory = viewer.getComponent("inventory")?.container;
+    if (!inventory) continue;
+    for (let i = 0; i < inventory.size; i++) {
+      const item = inventory.getItem(i);
+      if (item && isTakenItem(item)) return viewer;
+    }
+  }
+
+  return viewers.at(-1);
+}
+
+/**
+ * Cleans up after a player changed a UI slot: takes back any UI items they
+ * took, and gives back a real item they put in.
+ * @param putItem What the player left in the slot, if anything. Ignored if
+ * it is a UI item.
+ */
+export function reclaimUiSlotChange(
+  changer: Player,
+  putItem: ItemStack | undefined,
+): void {
+  clearUiItemsFromPlayer(changer);
+  if (putItem && !isUiItem(putItem)) {
+    returnItemToPlayer(changer, putItem);
+  }
+}
+
 world.afterEvents.entitySpawn.subscribe((e) => {
   if (e.entity.typeId !== "minecraft:item" || !e.entity.isValid) return;
 

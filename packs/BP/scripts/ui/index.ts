@@ -16,7 +16,6 @@ import { Vector3Utils } from "@minecraft/math";
 import { Container, Entity, Player, system, world } from "@minecraft/server";
 import {
   MACHINE_ENTITY_NO_UPDATE_UI_TAG,
-  PublicErrorType,
   UiButtonElementDefinition,
   UiButtonElementUpdateOptions,
   UiElementDefinition,
@@ -25,8 +24,7 @@ import {
   UiStorageBarElementUpdateOptions,
 } from "@/public_api/src";
 import { getMachineEntityBlockUniqueId } from "@/public_api/src/machine_data_internal";
-import { STANDALONE_UI_ENTITY_FAMILY } from "@/public_api/src/standalone_ui_registry_internal";
-import { logWarn, raise, raisePublic } from "../log";
+import { logWarn, raise } from "../log";
 import {
   getMachineIdFromEntityId,
   InternalRegisteredMachine,
@@ -35,12 +33,17 @@ import { InternalRegisteredStandaloneUi } from "../standalone_ui_registry";
 import { checkButtonPress, forgetDrawnButtons, handleButton } from "./buttons";
 import { openMachineUi, updateItemSlots } from "./item_slots";
 import {
+  addUiViewer,
   checkUiContainerSize,
+  closeUiForViewer,
   getUiContainer,
   isUiElementInContainer,
+  OpenMachineUi,
   OpenStandaloneUi,
   openMachineUis,
   openStandaloneUis,
+  pruneUiViewers,
+  UiViewers,
 } from "./open_uis";
 import { handleProgressIndicator } from "./progress_indicators";
 import { handleBarItems } from "./storage_bars";
@@ -143,7 +146,7 @@ function toProgressIndicatorUpdateOptions(
 function drawProgressIndicatorElement(
   inventory: Container,
   options: UiProgressIndicatorElementDefinition,
-  player: Player,
+  viewers: UiViewers,
   elementDescription: string,
   raw: unknown,
 ): void {
@@ -152,7 +155,7 @@ function drawProgressIndicatorElement(
   handleProgressIndicator(
     inventory,
     options,
-    player,
+    viewers,
     elementDescription,
     updateOptions?.value ?? options.defaults?.value,
     updateOptions?.label ?? options.defaults?.label,
@@ -162,17 +165,17 @@ function drawProgressIndicatorElement(
 function drawButtonElement(
   inventory: Container,
   entity: Entity,
-  player: Player,
+  viewers: UiViewers,
   options: UiButtonElementDefinition,
   updateOptions: UiButtonElementUpdateOptions | undefined,
   elementDescription: string,
-  onPress: () => void,
+  onPress: (presser: Player) => void,
 ): void {
   handleButton(
     inventory,
     entity.id,
     options.index,
-    player,
+    viewers,
     elementDescription,
     {
       itemId:
@@ -192,9 +195,9 @@ function drawButtonElement(
  */
 function checkButtonPresses(
   entity: Entity,
-  player: Player,
+  viewers: UiViewers,
   elements: Iterable<[string, UiElementDefinition]>,
-  onPress: (elementId: string) => void,
+  onPress: (elementId: string, presser: Player) => void,
 ): void {
   // Not getUiContainer: this runs every tick, and the redraw already warns
   // about an entity with no container.
@@ -204,35 +207,31 @@ function checkButtonPresses(
   for (const [id, element] of elements) {
     if (element.type !== "button") continue;
     if (!isUiElementInContainer(element, inventory)) continue;
-    checkButtonPress(inventory, entity.id, element.index, player, () => {
-      onPress(id);
-    });
+    checkButtonPress(
+      inventory,
+      entity.id,
+      element.index,
+      viewers,
+      (presser) => {
+        onPress(id, presser);
+      },
+    );
   }
 }
 
 // -- machine UIs --
 
-/**
- * Whether `entity` is the entity of a machine UI that is still open.
- */
-function isMachineUiOpen(entity: Entity): boolean {
-  return (
-    openMachineUis.get(getMachineEntityBlockUniqueId(entity))?.entity.id ===
-    entity.id
-  );
-}
-
 function onMachineButtonPressed(
   definition: InternalRegisteredMachine,
   entity: Entity,
-  player: Player,
+  presser: Player,
   elementId: string,
 ): void {
   if (definition.hasCallback("onButtonPressed")) {
     definition.callOnButtonPressedEvent(
       { ...Vector3Utils.floor(entity.location), dimension: entity.dimension },
       entity.id,
-      player.id,
+      presser.id,
       elementId,
     );
   }
@@ -241,14 +240,18 @@ function onMachineButtonPressed(
 
 function checkMachineButtonPresses(
   definition: InternalRegisteredMachine,
-  entity: Entity,
-  player: Player,
+  ui: OpenMachineUi,
 ): void {
   if (!definition.uiElements) return;
 
-  checkButtonPresses(entity, player, definition.uiElements, (elementId) => {
-    onMachineButtonPressed(definition, entity, player, elementId);
-  });
+  checkButtonPresses(
+    ui.entity,
+    ui.viewers,
+    definition.uiElements,
+    (elementId, presser) => {
+      onMachineButtonPressed(definition, ui.entity, presser, elementId);
+    },
+  );
 }
 
 /**
@@ -265,9 +268,10 @@ function checkMachineButtonPresses(
  */
 async function renderMachineUi(
   definition: InternalRegisteredMachine,
-  entity: Entity,
-  player: Player,
+  ui: OpenMachineUi,
 ): Promise<void> {
+  const { entity, viewers } = ui;
+
   if (entity.hasTag(MACHINE_ENTITY_NO_UPDATE_UI_TAG)) {
     return;
   }
@@ -289,9 +293,11 @@ async function renderMachineUi(
     ? await definition.invokeUpdateUiHandler(block, entity.id)
     : null;
 
-  // ensure the entity is still valid, and its UI still open, after invoking
-  // updateUi
-  if (!entity.isValid || !isMachineUiOpen(entity)) {
+  // The UI may have closed, or been opened again, while updateUi ran.
+  if (
+    !entity.isValid ||
+    openMachineUis.get(getMachineEntityBlockUniqueId(entity)) !== ui
+  ) {
     return;
   }
 
@@ -316,7 +322,7 @@ async function renderMachineUi(
           block,
           inventory,
           options.startIndex,
-          player,
+          viewers,
           elementDescription,
           options.size,
           updateOptions?.max ?? options.defaults?.max ?? definition.maxStorage,
@@ -333,7 +339,7 @@ async function renderMachineUi(
         drawProgressIndicatorElement(
           inventory,
           options,
-          player,
+          viewers,
           elementDescription,
           progressIndicators[id],
         );
@@ -342,12 +348,12 @@ async function renderMachineUi(
         drawButtonElement(
           inventory,
           entity,
-          player,
+          viewers,
           options,
           buttons[id],
           elementDescription,
-          () => {
-            onMachineButtonPressed(definition, entity, player, id);
+          (presser) => {
+            onMachineButtonPressed(definition, entity, presser, id);
           },
         );
         break;
@@ -355,10 +361,11 @@ async function renderMachineUi(
   }
 }
 
-// A machine's UI is its entity's container. Track the player who opened it so
-// the interval below can keep the UI up to date, and stop tracking as soon as
-// the container closes. The Minecraft engine-side filters ensure the callbacks only run
-// for machine entities opened by a player, avoiding per-event checks in script.
+// A machine's UI is its entity's container. Track who has it open so the
+// interval below can keep the UI up to date, and stop tracking once the last of
+// them closes it. The Minecraft engine-side filters ensure the callbacks only
+// run for machine entities opened by a player, avoiding per-event checks in
+// script.
 world.afterEvents.entityContainerOpened.subscribe(
   (e) => {
     const entity = e.entity;
@@ -383,10 +390,12 @@ world.afterEvents.entityContainerOpened.subscribe(
       );
     }
 
-    openMachineUi(entity, player);
-    forgetUi(entity.id);
+    const { ui, isFirstViewer } = openMachineUi(entity, player);
+    // Someone else already has the UI open, so it is already drawn.
+    if (!isFirstViewer) return;
 
-    redrawUi(entity.id, () => renderMachineUi(definition, entity, player));
+    forgetUi(entity.id);
+    redrawUi(entity.id, () => renderMachineUi(definition, ui));
   },
   {
     entityFilter: {
@@ -410,25 +419,28 @@ world.afterEvents.entityContainerClosed.subscribe(
     if (!entity.isValid) return;
 
     const uid = getMachineEntityBlockUniqueId(entity);
-    const player = openMachineUis.get(uid)?.player;
-    openMachineUis.delete(uid);
+    const ui = openMachineUis.get(uid);
+    if (ui?.entity.id !== entity.id) return;
 
-    // Capture anything the player did right before closing: an item slot
-    // change (otherwise only synced back to the block during an update) or a
-    // button press (otherwise only checked on the next tick).
-    if (player?.isValid) {
-      updateItemSlots(entity, player, false);
+    // Capture anything done right before closing: an item slot change
+    // (otherwise only synced back to the block during an update) or a button
+    // press (otherwise only checked on the next tick).
+    if (pruneUiViewers(ui.viewers)) {
+      updateItemSlots(entity, ui.viewers, false);
 
       const machineId = getMachineIdFromEntityId(entity.typeId);
       if (machineId) {
         checkMachineButtonPresses(
           InternalRegisteredMachine.forceGetInternal(machineId),
-          entity,
-          player,
+          ui,
         );
       }
     }
 
+    // Other players may still have it open.
+    if (!closeUiForViewer(ui.viewers, e.closeSource.entity)) return;
+
+    openMachineUis.delete(uid);
     forgetUi(entity.id);
   },
   {
@@ -439,20 +451,22 @@ world.afterEvents.entityContainerClosed.subscribe(
 );
 
 function tickMachineUis(): void {
-  for (const [uid, { entity, player }] of openMachineUis) {
-    tickUiSafely(entity, () => {
-      tickMachineUi(uid, entity, player);
+  for (const [uid, ui] of openMachineUis) {
+    tickUiSafely(ui.entity, () => {
+      tickMachineUi(uid, ui);
     });
   }
 }
 
-function tickMachineUi(uid: string, entity: Entity, player: Player): void {
+function tickMachineUi(uid: string, ui: OpenMachineUi): void {
+  const { entity, viewers } = ui;
+
   // entityContainerClosed handles the common case, but the entity may despawn
-  // (non-persistent machines) or the player may leave while the UI is open, so
+  // (non-persistent machines) or the players may leave while the UI is open, so
   // drop any stale entries here as well.
   if (
     !entity.isValid ||
-    !player.isValid ||
+    !pruneUiViewers(viewers) ||
     entity.hasTag(MACHINE_ENTITY_NO_UPDATE_UI_TAG)
   ) {
     openMachineUis.delete(uid);
@@ -463,16 +477,16 @@ function tickMachineUi(uid: string, entity: Entity, player: Player): void {
   const machineId = getMachineIdFromEntityId(entity.typeId)!;
   const definition = InternalRegisteredMachine.forceGetInternal(machineId);
 
-  checkMachineButtonPresses(definition, entity, player);
+  checkMachineButtonPresses(definition, ui);
 
   if (system.currentTick % ITEM_SLOT_SYNC_INTERVAL === 0) {
-    updateItemSlots(entity, player, false);
+    updateItemSlots(entity, viewers, false);
   }
 
   const requested = redrawRequests.delete(entity.id);
   if (!requested && !isRedrawDue(definition.updateInterval)) return;
 
-  redrawUi(entity.id, () => renderMachineUi(definition, entity, player));
+  redrawUi(entity.id, () => renderMachineUi(definition, ui));
 }
 
 // -- standalone UIs --
@@ -480,10 +494,11 @@ function tickMachineUi(uid: string, entity: Entity, player: Player): void {
 function onStandaloneButtonPressed(
   session: OpenStandaloneUi,
   elementId: string,
+  presser: Player,
 ): void {
-  const { definition, entity, player } = session;
+  const { definition, entity } = session;
   if (definition.hasCallback("onButtonPressed")) {
-    definition.callOnButtonPressedEvent(entity.id, player.id, elementId);
+    definition.callOnButtonPressedEvent(entity.id, presser.id, elementId);
   }
   redrawRequests.add(entity.id);
 }
@@ -491,10 +506,10 @@ function onStandaloneButtonPressed(
 function checkStandaloneButtonPresses(session: OpenStandaloneUi): void {
   checkButtonPresses(
     session.entity,
-    session.player,
+    session.viewers,
     session.definition.uiElements,
-    (elementId) => {
-      onStandaloneButtonPressed(session, elementId);
+    (elementId, presser) => {
+      onStandaloneButtonPressed(session, elementId, presser);
     },
   );
 }
@@ -505,9 +520,15 @@ function checkStandaloneButtonPresses(session: OpenStandaloneUi): void {
  * @remarks
  * Start this with {@link redrawUi}, so that concurrent redraws of the same
  * entity are prevented.
+ *
+ * Everyone viewing the UI shares its container, so it is drawn for one of
+ * them: the one who opened it most recently.
  */
 async function renderStandaloneUi(session: OpenStandaloneUi): Promise<void> {
-  const { definition, entity, player } = session;
+  const { definition, entity, viewers } = session;
+
+  const player = viewers.at(-1);
+  if (!player) return;
 
   const updateUiResult = definition.hasCallback("updateUi")
     ? await definition.invokeUpdateUiHandler(entity.id, player.id)
@@ -534,7 +555,7 @@ async function renderStandaloneUi(session: OpenStandaloneUi): Promise<void> {
         drawProgressIndicatorElement(
           inventory,
           options,
-          player,
+          viewers,
           elementDescription,
           progressIndicators[id],
         );
@@ -543,12 +564,12 @@ async function renderStandaloneUi(session: OpenStandaloneUi): Promise<void> {
         drawButtonElement(
           inventory,
           entity,
-          player,
+          viewers,
           options,
           buttons[id],
           elementDescription,
-          () => {
-            onStandaloneButtonPressed(session, id);
+          (presser) => {
+            onStandaloneButtonPressed(session, id, presser);
           },
         );
         break;
@@ -560,19 +581,26 @@ async function renderStandaloneUi(session: OpenStandaloneUi): Promise<void> {
   }
 }
 
+// A standalone UI can use any entity type, so these see every entity container
+// a player opens or closes, and most aren't standalone UIs. Telling them apart
+// is a map lookup.
 world.afterEvents.entityContainerOpened.subscribe(
   (e) => {
     const entity = e.entity;
-    const player = e.openSource.entity as Player;
 
     const definition = InternalRegisteredStandaloneUi.getByEntityTypeId(
       entity.typeId,
     );
-    if (!definition) {
-      raisePublic(
-        PublicErrorType.NotRegistered,
-        `The entity '${entity.typeId}' has the '${STANDALONE_UI_ENTITY_FAMILY}' type family but it is not attached to a standalone UI.`,
-      );
+    if (!definition) return;
+
+    const player = e.openSource.entity as Player;
+
+    const session = openStandaloneUis.get(entity.id);
+    if (session && pruneUiViewers(session.viewers)) {
+      addUiViewer(session.viewers, player);
+      // updateUi is given the most recent viewer, which this player now is.
+      redrawRequests.add(entity.id);
+      return;
     }
 
     const container = getUiContainer(entity);
@@ -586,43 +614,40 @@ world.afterEvents.entityContainerOpened.subscribe(
       );
     }
 
-    const session: OpenStandaloneUi = { entity, player, definition };
-    openStandaloneUis.set(entity.id, session);
+    const newSession: OpenStandaloneUi = {
+      entity,
+      viewers: [player],
+      definition,
+    };
+    openStandaloneUis.set(entity.id, newSession);
     forgetUi(entity.id);
 
-    redrawUi(entity.id, () => renderStandaloneUi(session));
+    redrawUi(entity.id, () => renderStandaloneUi(newSession));
   },
   {
-    entityFilter: {
-      families: [STANDALONE_UI_ENTITY_FAMILY],
-    },
     accessSourceFilter: {
       entityFilter: { type: "minecraft:player" },
     },
   },
 );
 
-world.afterEvents.entityContainerClosed.subscribe(
-  (e) => {
-    // An entity's id is readable even once it is no longer valid, such as when
-    // the add-on removed the entity to close the UI.
-    const session = openStandaloneUis.get(e.entity.id);
-    if (!session) return;
-    openStandaloneUis.delete(e.entity.id);
+world.afterEvents.entityContainerClosed.subscribe((e) => {
+  // An entity's id is readable even once it is no longer valid, such as when
+  // the add-on removed the entity to close the UI.
+  const session = openStandaloneUis.get(e.entity.id);
+  if (!session) return;
 
-    // Capture a button press made right before closing.
-    if (session.entity.isValid && session.player.isValid) {
-      checkStandaloneButtonPresses(session);
-    }
+  // Capture a button press made right before closing.
+  if (session.entity.isValid && pruneUiViewers(session.viewers)) {
+    checkStandaloneButtonPresses(session);
+  }
 
-    forgetUi(e.entity.id);
-  },
-  {
-    entityFilter: {
-      families: [STANDALONE_UI_ENTITY_FAMILY],
-    },
-  },
-);
+  // Other players may still have it open.
+  if (!closeUiForViewer(session.viewers, e.closeSource.entity)) return;
+
+  openStandaloneUis.delete(e.entity.id);
+  forgetUi(e.entity.id);
+});
 
 function tickStandaloneUis(): void {
   for (const [entityId, session] of openStandaloneUis) {
@@ -633,11 +658,11 @@ function tickStandaloneUis(): void {
 }
 
 function tickStandaloneUi(entityId: string, session: OpenStandaloneUi): void {
-  const { entity, player, definition } = session;
+  const { entity, viewers, definition } = session;
 
-  // entityContainerClosed handles the common case, but the player may leave
+  // entityContainerClosed handles the common case, but the players may leave
   // while the UI is open, so drop any stale entries here as well.
-  if (!entity.isValid || !player.isValid) {
+  if (!entity.isValid || !pruneUiViewers(viewers)) {
     openStandaloneUis.delete(entityId);
     forgetUi(entityId);
     return;

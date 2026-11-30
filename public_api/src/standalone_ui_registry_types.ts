@@ -22,9 +22,9 @@ export interface StandaloneUiDefinitionDescription {
    * `"example:journal_ui"`.
    * @beta
    * @remarks
-   * The entity must have the `fluffyalien_energisticscore:standalone_ui_entity`
-   * type family, not the machine entity one, and a `minecraft:inventory` component large enough for every
-   * element. Each entity type can belong to only one standalone UI.
+   * The entity needs a `minecraft:inventory` component with exactly as many
+   * slots as the elements use. Each entity type can belong to only one
+   * standalone UI, and can't also be a machine's entity.
    */
   entityTypeId: string;
   /**
@@ -64,8 +64,12 @@ export interface StandaloneUiCallbackArg {
    */
   entityId: string;
   /**
-   * The ID of the player who has the UI open.
+   * The ID of the player who opened the UI most recently.
    * @beta
+   * @remarks
+   * Several players can have the UI open at once, and they all see the same
+   * container. Give each player their own entity if the UI's content depends
+   * on the player.
    */
   playerId: string;
 }
@@ -76,6 +80,11 @@ export interface StandaloneUiCallbackArg {
  * @see {@link StandaloneUiDefinitionEvents.onButtonPressed}.
  */
 export interface StandaloneUiOnButtonPressedEventArg extends StandaloneUiCallbackArg {
+  /**
+   * The ID of the player who pressed the button.
+   * @beta
+   */
+  playerId: string;
   /**
    * The ID of the button element.
    * @beta
