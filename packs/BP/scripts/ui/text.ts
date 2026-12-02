@@ -5,7 +5,11 @@
  */
 
 import { UiTextElementDefinition } from "@/public_api/src";
-import { MAX_ITEM_NAME_TAG_LENGTH } from "@/public_api/src/name_tag_internal";
+import {
+  MAX_ITEM_NAME_TAG_LENGTH,
+  nameTagLength,
+  sliceToNameTagLength,
+} from "@/public_api/src/name_tag_internal";
 import { DEFAULT_TEXT_SIZE } from "@/public_api/src/ui_internal";
 import { Container, ItemStack } from "@minecraft/server";
 import { isUiItem, UI_EMPTY_SLOT_ITEM_ID } from "../data";
@@ -74,16 +78,16 @@ export function splitTextIntoNameTags(
 
     const prefix =
       UI_ITEM_NAME_PREFIX + codes.map((code) => `§${code}`).join("");
-    const room = MAX_ITEM_NAME_TAG_LENGTH - prefix.length;
+    // Name tags are measured in UTF-8 bytes, where a '§' takes two.
+    const room = MAX_ITEM_NAME_TAG_LENGTH - nameTagLength(prefix);
 
-    if (rest.length <= room) {
+    if (nameTagLength(rest) <= room) {
       nameTags.push(prefix + rest);
       break;
     }
 
-    let piece = rest.slice(0, room);
-    // Don't separate a '§' from its code.
-    if (piece.endsWith("§")) piece = piece.slice(0, -1);
+    // Never separates a '§' from its code.
+    let piece = sliceToNameTagLength(rest, room);
 
     // The last line break or space, whichever comes later, so that each name
     // tag holds as much as it can. The break character is dropped.

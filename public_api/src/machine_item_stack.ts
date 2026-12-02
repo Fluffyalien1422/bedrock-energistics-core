@@ -30,8 +30,9 @@ export interface NewMachineItemStackOptions {
    * The item's name tag.
    * @beta
    * @remarks
-   * Truncated to 255 characters when converted to an `ItemStack`, since a
-   * longer item name tag can't be set.
+   * Truncated to 255 bytes when converted to an `ItemStack`, since a longer
+   * item name tag can't be set. A `§`, like other non-ASCII characters, takes
+   * two or more bytes.
    */
   nameTag?: string;
   /**

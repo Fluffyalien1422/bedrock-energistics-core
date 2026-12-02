@@ -166,7 +166,7 @@ progressIndicators: {
 },
 ```
 
-The label is set as the frame item's name tag, so it only shows on slots drawn with a control that displays hover text, such as `container_slot_nobg_noclick`. The `container_slot_nobg_nohover` control never shows it. Labels longer than 253 characters are truncated.
+The label is set as the frame item's name tag, so it only shows on slots drawn with a control that displays hover text, such as `container_slot_nobg_noclick`. The `container_slot_nobg_nohover` control never shows it. Labels longer than 252 bytes are truncated; a `§`, like other non-ASCII characters, takes two or more.
 
 ## Item Slots
 
@@ -219,7 +219,7 @@ texts: {
 },
 ```
 
-An item name tag holds about 250 characters, so text longer than that is split across the element's `size` slots, at a line break or a space where possible. Each slot's text is its own label, so a split shows as a line break, and formatting codes carry over it. Text that doesn't fit is cut off, with a warning in the content log. See {@link UiTextElementUpdateOptions}.
+An item name tag holds about 250 characters of plain text, where each `§` counts as two, so text longer than that is split across the element's `size` slots, at a line break or a space where possible. Each slot's text is its own label, so a split shows as a line break, and formatting codes carry over it. Text that doesn't fit is cut off, with a warning in the content log. See {@link UiTextElementUpdateOptions}.
 
 ```json
 {

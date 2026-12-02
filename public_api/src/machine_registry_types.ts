@@ -25,7 +25,8 @@ export interface UiStorageBarElementUpdateOptions {
    * @beta
    * @remarks
    * The label is set as the bar's name tag, after a formatting prefix. A name
-   * tag longer than 255 characters is truncated.
+   * tag longer than 255 bytes is truncated; a `§`, like other non-ASCII
+   * characters, takes two or more.
    */
   label?: string;
   /**
@@ -152,7 +153,8 @@ export interface UiProgressIndicatorElementUpdateOptions {
    * such as `container_slot_nobg_noclick`. The `container_slot_nobg_nohover`
    * control never shows it.
    *
-   * Labels longer than 253 characters are truncated.
+   * Labels longer than 252 bytes are truncated; a `§`, like other non-ASCII
+   * characters, takes two or more.
    */
   label?: string;
 }
@@ -201,8 +203,8 @@ export interface UiButtonElementUpdateOptions {
    * The name tag for the item.
    * @beta
    * @remarks
-   * Formatting codes are allowed. Names longer than 253 characters are
-   * truncated.
+   * Formatting codes are allowed. Names longer than 252 bytes are truncated;
+   * a `§`, like other non-ASCII characters, takes two or more.
    *
    * For text that isn't a button's, use a `text` element.
    */
@@ -271,7 +273,8 @@ export interface UiTextElementUpdateOptions {
  * @remarks
  * The text is carried by the name tags of the items in `size` slots, so draw
  * it with the `slot_text_block` JSON UI element rather than as slots. An item
- * name tag holds about 250 characters of text, so give longer text more slots.
+ * name tag holds about 250 characters of plain text (each `§` takes two), so
+ * give longer text more slots.
  */
 export interface UiTextElementDefinition {
   type: "text";
