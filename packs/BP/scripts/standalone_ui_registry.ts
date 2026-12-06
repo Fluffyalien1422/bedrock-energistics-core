@@ -7,9 +7,9 @@
 
 import * as ipc from "mcbe-addon-ipc";
 import {
+  BaseUpdateUiHandlerRes,
   PublicErrorType,
   RegisteredStandaloneUi,
-  StandaloneUiUpdateUiHandlerRes,
 } from "@/public_api/src";
 import {
   IpcStandaloneUiCallbackArg,
@@ -41,10 +41,17 @@ export class InternalRegisteredStandaloneUi extends RegisteredStandaloneUi {
     return this.data;
   }
 
+  /**
+   * Calls the add-on's `updateUi` handler.
+   * @remarks
+   * Typed as the shared base rather than `StandaloneUiUpdateUiHandlerRes`: the
+   * result arrives as JSON, so its element IDs are just strings here, and the
+   * base is what the UI code that draws it takes.
+   */
   invokeUpdateUiHandler(
     entityId: string,
     playerId: string,
-  ): Promise<StandaloneUiUpdateUiHandlerRes> {
+  ): Promise<BaseUpdateUiHandlerRes> {
     if (!this.data.updateUiEvent) {
       raise("Trying to call the 'updateUi' handler but it is not defined.");
     }
@@ -54,7 +61,7 @@ export class InternalRegisteredStandaloneUi extends RegisteredStandaloneUi {
     return ipcInvoke(
       this.data.updateUiEvent,
       payload,
-    ) as Promise<StandaloneUiUpdateUiHandlerRes>;
+    ) as Promise<BaseUpdateUiHandlerRes>;
   }
 
   /**
@@ -116,21 +123,21 @@ export function registerStandaloneUiListener(
 
   // One entity type, one UI: the container events resolve the UI from the
   // entity's type alone.
-  const existingAttachment = standaloneUiEntityToIdMap.get(data.entityId);
+  const existingAttachment = standaloneUiEntityToIdMap.get(data.entityTypeId);
   if (existingAttachment && existingAttachment !== data.id) {
     raisePublic(
       PublicErrorType.RegistrationConflict,
-      `Failed to register standalone UI '${data.id}'. The entity '${data.entityId}' is already attached to the standalone UI '${existingAttachment}'.`,
+      `Failed to register standalone UI '${data.id}'. The entity '${data.entityTypeId}' is already attached to the standalone UI '${existingAttachment}'.`,
     );
   }
 
   // Nor can a machine's entity be a standalone UI: both would handle its
   // container opening.
-  const machineId = getMachineIdFromEntityId(data.entityId);
+  const machineId = getMachineIdFromEntityId(data.entityTypeId);
   if (machineId) {
     raisePublic(
       PublicErrorType.RegistrationConflict,
-      `Failed to register standalone UI '${data.id}'. The entity '${data.entityId}' is the entity of the machine '${machineId}'.`,
+      `Failed to register standalone UI '${data.id}'. The entity '${data.entityTypeId}' is the entity of the machine '${machineId}'.`,
     );
   }
 
@@ -138,13 +145,13 @@ export function registerStandaloneUiListener(
   if (existing) {
     logWarn(`Overrode standalone UI '${data.id}'.`);
     // An override may switch entities; drop the stale lookup entry.
-    if (existing.entityTypeId !== data.entityId) {
+    if (existing.entityTypeId !== data.entityTypeId) {
       standaloneUiEntityToIdMap.delete(existing.entityTypeId);
     }
   }
 
   standaloneUiRegistry.set(data.id, new InternalRegisteredStandaloneUi(data));
-  standaloneUiEntityToIdMap.set(data.entityId, data.id);
+  standaloneUiEntityToIdMap.set(data.entityTypeId, data.id);
 
   return null;
 }

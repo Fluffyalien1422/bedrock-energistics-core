@@ -134,7 +134,7 @@ A UI whose content only changes when a button is pressed can use a long interval
 - **Real items:** a button can show any item, such as a quest reward with its count. An item without the `fluffyalien_energisticscore:ui_item` tag is shown as a copy with a blank, marked last lore line, and Bedrock Energistics Core removes such copies if they ever leave the container.
 - **Nothing:** `fluffyalien_energisticscore:ui_empty_slot`, the default button item, draws nothing and has a blank name, so a button showing it is blank.
 
-See {@link UiButtonElementUpdateOptions} for the limits on names and lore.
+See {@link UiButtonElementUpdateOptions} for every button option, and the length limit on a button's name.
 
 ## JSON UI
 

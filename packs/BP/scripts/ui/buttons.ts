@@ -12,18 +12,16 @@
 
 import { Container, ItemStack, Player, RawMessage } from "@minecraft/server";
 import { fitItemNameTag } from "@/public_api/src/name_tag_internal";
-import { UI_ITEM_COPY_LORE_MARKER, UI_ITEM_TAG } from "../data";
+import {
+  isUiItem,
+  UI_ERROR_ITEM_ID,
+  UI_ITEM_COPY_LORE_MARKER,
+  UI_ITEM_TAG,
+} from "../data";
 import { logWarn } from "../log";
 import { tryCreateItemStack } from "../utils/item";
 import { UiViewers } from "./open_uis";
 import { reclaimUiSlotChange, UI_ITEM_NAME_PREFIX } from "./ui_items";
-
-/** The most lore lines an item accepts. `ItemStack.setLore` throws past it. */
-const MAX_LORE_LINES = 20;
-/** The longest string lore line an item accepts. */
-const MAX_LORE_LINE_LENGTH = 50;
-
-const ERROR_ITEM_ID = "fluffyalien_energisticscore:ui_error";
 
 /**
  * What a button slot should show: the element's resolved update options.
@@ -69,39 +67,9 @@ function itemSignature(item: ItemStack | undefined): string {
 }
 
 /**
- * Cuts lore down to what an item accepts, with a warning, so that setting it
- * can't throw for length reasons. Room is kept for the UI item copy marker
- * when the item needs one.
- */
-function fitLore(
-  lore: (RawMessage | string)[],
-  reserveMarkerLine: boolean,
-  elementDescription: string,
-): (RawMessage | string)[] {
-  const maxLines = reserveMarkerLine ? MAX_LORE_LINES - 1 : MAX_LORE_LINES;
-  let fitted = lore;
-  if (fitted.length > maxLines) {
-    logWarn(
-      `The lore for ${elementDescription} has more than ${maxLines.toString()} lines and was truncated.`,
-    );
-    fitted = fitted.slice(0, maxLines);
-  }
-
-  return fitted.map((line) => {
-    if (typeof line !== "string" || line.length <= MAX_LORE_LINE_LENGTH) {
-      return line;
-    }
-    logWarn(
-      `A lore line for ${elementDescription} is longer than ${MAX_LORE_LINE_LENGTH.toString()} characters and was truncated: '${line}'.`,
-    );
-    return line.slice(0, MAX_LORE_LINE_LENGTH);
-  });
-}
-
-/**
  * Creates the item a button shows. Problems with the content (an unknown item,
- * lore the item won't take) log a warning and give the error item instead, as
- * the content comes from a dependent add-on.
+ * lore the game rejects) log a warning and give the error item instead, as the
+ * content comes from a dependent add-on.
  */
 function createButtonItem(
   content: ButtonContent,
@@ -112,7 +80,7 @@ function createButtonItem(
     undefined,
     `Failed to create the button item '${content.itemId}' for ${elementDescription}`,
   );
-  if (!item) return new ItemStack(ERROR_ITEM_ID);
+  if (!item) return new ItemStack(UI_ERROR_ITEM_ID);
 
   if (content.amount !== undefined) {
     const amount = Math.min(
@@ -144,8 +112,11 @@ function createButtonItem(
       `Expected the lore for ${elementDescription} to be an array but got ${JSON.stringify(rawLore)}. It was ignored.`,
     );
   }
+  // Not cut down to the 20 lines of 50 characters that the `setLore` docs
+  // give: the game doesn't enforce them. Copied, since the element's defaults
+  // are frozen and the marker is added to the end.
   const lore = Array.isArray(rawLore)
-    ? fitLore(rawLore as (RawMessage | string)[], isCopy, elementDescription)
+    ? [...(rawLore as (RawMessage | string)[])]
     : [];
   if (isCopy) lore.push(UI_ITEM_COPY_LORE_MARKER);
 
@@ -156,7 +127,7 @@ function createButtonItem(
       logWarn(
         `Failed to set the lore for ${elementDescription}: ${String(e)}.`,
       );
-      return new ItemStack(ERROR_ITEM_ID);
+      return new ItemStack(UI_ERROR_ITEM_ID);
     }
   }
 
@@ -223,7 +194,8 @@ export function checkButtonPress(
  * warned about once.
  * @remarks
  * The first draw after {@link forgetDrawnButtons} just places the button, as
- * there is nothing drawn to compare the slot with.
+ * there is nothing drawn to compare the slot with. It first gives back any real
+ * item a player put in the slot.
  * @param elementDescription Names the element in warnings.
  */
 export function handleButton(
@@ -245,7 +217,18 @@ export function handleButton(
     drawnButtons.set(entityId, entityButtons);
   }
 
-  if (entityButtons.get(index)?.requested === requested) return;
+  const drawn = entityButtons.get(index);
+  if (drawn?.requested === requested) return;
+
+  // With nothing drawn yet, the slot may have been empty while updateUi ran,
+  // as in a newly spawned entity's container, so a player could have put an
+  // item in it. Give that back rather than drawing over it.
+  if (!drawn) {
+    const current = inventory.getItem(index);
+    if (current && !isUiItem(current)) {
+      reclaimUiSlotChange(viewers, isUiItem, current);
+    }
+  }
 
   inventory.setItem(index, createButtonItem(content, elementDescription));
 

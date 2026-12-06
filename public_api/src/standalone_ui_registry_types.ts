@@ -1,14 +1,11 @@
 import { BaseIpcCallback } from "./common_registry_types.js";
 import {
+  BaseUpdateUiHandlerRes,
   UiButtonElementDefinition,
-  UiButtonElementUpdateOptions,
   UiElementIds,
-  UiElementUpdates,
   UiOptions,
   UiProgressIndicatorElementDefinition,
-  UiProgressIndicatorElementUpdateOptions,
   UiTextElementDefinition,
-  UiTextElementUpdateOptions,
 } from "./machine_registry_types.js";
 
 /**
@@ -159,46 +156,17 @@ export interface StandaloneUiDefinitionEvents<
 }
 
 /**
- * The return type of the `updateUi` handler callback.
+ * The return type of the `updateUi` handler callback: the updates that
+ * machines and standalone UIs share, since a standalone UI has no storage bars.
  * @beta
- * @remarks
- * Any `undefined` values will be filled with the values provided in the
- * `defaults` property in the element definition (if applicable).
  * @template TElements The UI's element definitions, inferred from
  * `description.ui.elements`. See {@link UiElementIds}.
  * @see {@link StandaloneUiDefinitionHandlers.updateUi}.
  */
-export interface StandaloneUiUpdateUiHandlerRes<
+export type StandaloneUiUpdateUiHandlerRes<
   TElements extends StandaloneUiElementDefinitions =
     StandaloneUiElementDefinitions,
-> {
-  /**
-   * Updates for progress indicator elements, keyed by element ID. The value is
-   * either the frame of the progress indicator, or options that also set its
-   * label. A number is shorthand for `{ value: number }`.
-   * @beta
-   */
-  progressIndicators?: UiElementUpdates<
-    TElements,
-    "progressIndicator",
-    number | UiProgressIndicatorElementUpdateOptions
-  >;
-  /**
-   * Updates for button elements, keyed by element ID.
-   * @beta
-   */
-  buttons?: UiElementUpdates<TElements, "button", UiButtonElementUpdateOptions>;
-  /**
-   * Updates for text elements, keyed by element ID. The value is either the
-   * text, or options holding it. A string is shorthand for `{ text: string }`.
-   * @beta
-   */
-  texts?: UiElementUpdates<
-    TElements,
-    "text",
-    string | UiTextElementUpdateOptions
-  >;
-}
+> = BaseUpdateUiHandlerRes<TElements>;
 
 /**
  * Handler callbacks for a standalone UI.

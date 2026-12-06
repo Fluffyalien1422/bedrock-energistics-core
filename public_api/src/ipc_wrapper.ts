@@ -9,11 +9,12 @@ import { logInfo } from "./log.js";
  * the same ID.
  * @internal
  * @remarks
- * Listener IDs are derived from the ID of the machine or item machine that owns
- * them, so registering the same one twice would throw. Overriding instead keeps
- * registration idempotent: re-registering a machine (which is allowed, and
- * overrides the previous definition) swaps its handlers, rather than throwing
- * partway through and leaving some listeners replaced and others stale.
+ * Listener IDs are derived from the ID of the machine, item machine or
+ * standalone UI that owns them, so registering the same one twice would throw.
+ * Overriding instead keeps registration idempotent: re-registering a machine
+ * (which is allowed, and overrides the previous definition) swaps its
+ * handlers, rather than throwing partway through and leaving some listeners
+ * replaced and others stale.
  */
 export function registerOrOverrideIpcListener(
   event: string,

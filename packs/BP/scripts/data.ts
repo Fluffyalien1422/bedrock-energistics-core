@@ -409,6 +409,12 @@ export const UI_EMPTY_SLOT_ITEM_ID =
   "fluffyalien_energisticscore:ui_empty_slot";
 
 /**
+ * The UI item drawn in place of an element that can't be drawn as asked, such
+ * as a button whose item doesn't exist.
+ */
+export const UI_ERROR_ITEM_ID = "fluffyalien_energisticscore:ui_error";
+
+/**
  * The last lore line of a copy of a real item shown in a UI, such as a button
  * showing `minecraft:diamond`. It is only formatting codes, so it shows as a
  * blank line, and it makes {@link isUiItem} treat the copy as a UI item.

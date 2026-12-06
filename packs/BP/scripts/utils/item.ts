@@ -1,5 +1,16 @@
-import { ItemStack } from "@minecraft/server";
+import { ItemStack, Player } from "@minecraft/server";
 import { logWarn } from "../log";
+
+/**
+ * Puts an item in a player's inventory. Whatever doesn't fit is dropped at
+ * their feet.
+ */
+export function giveItemToPlayer(player: Player, item: ItemStack): void {
+  const leftover = player.getComponent("inventory")!.container.addItem(item);
+  if (leftover) {
+    player.dimension.spawnItem(leftover, player.location);
+  }
+}
 
 /**
  * Creates an `ItemStack`, returning `undefined` (and logging a warning) instead

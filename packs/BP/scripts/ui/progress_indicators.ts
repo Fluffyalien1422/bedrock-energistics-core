@@ -10,7 +10,7 @@ import {
 } from "@/public_api/src";
 import { fitItemNameTag } from "@/public_api/src/name_tag_internal";
 import { Container, ItemStack } from "@minecraft/server";
-import { isUiItem } from "../data";
+import { isUiItem, UI_ERROR_ITEM_ID } from "../data";
 import { logWarn } from "../log";
 import { tryCreateItemStack } from "../utils/item";
 import { UiViewers } from "./open_uis";
@@ -63,10 +63,7 @@ export function handleProgressIndicator(
     logWarn(
       `Failed to update progress indicator for machine UI. Expected 'value' to be an integer between 0 and ${maxValue.toString()} (inclusive) but got ${String(value)}.`,
     );
-    inventory.setItem(
-      element.index,
-      new ItemStack("fluffyalien_energisticscore:ui_error"),
-    );
+    inventory.setItem(element.index, new ItemStack(UI_ERROR_ITEM_ID));
     return;
   }
 
@@ -81,10 +78,7 @@ export function handleProgressIndicator(
       logWarn(
         `Failed to create progress indicator element. The item '${indicator.frames[value]}' does not have the 'fluffyalien_energisticscore:ui_item' tag or does not exist.`,
       );
-      inventory.setItem(
-        element.index,
-        new ItemStack("fluffyalien_energisticscore:ui_error"),
-      );
+      inventory.setItem(element.index, new ItemStack(UI_ERROR_ITEM_ID));
       return;
     }
     item = customItem;

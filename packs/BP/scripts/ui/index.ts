@@ -15,8 +15,8 @@
 import { Vector3Utils } from "@minecraft/math";
 import { Container, Entity, Player, system, world } from "@minecraft/server";
 import {
+  BaseUpdateUiHandlerRes,
   MACHINE_ENTITY_NO_UPDATE_UI_TAG,
-  MachineUpdateUiHandlerRes,
   UiElementDefinition,
   UiProgressIndicatorElementUpdateOptions,
   UiTextElementUpdateOptions,
@@ -205,14 +205,6 @@ function toTextUpdateOptions(
 }
 
 /**
- * The parts of an `updateUi` result that machines and standalone UIs share.
- */
-type SharedUiUpdates = Pick<
-  MachineUpdateUiHandlerRes,
-  "progressIndicators" | "buttons" | "texts"
->;
-
-/**
  * Draws an element of a type that machines and standalone UIs both have: a
  * progress indicator, a button or text.
  * @param updates The UI's `updateUi` result, or `null` if it has no handler.
@@ -224,7 +216,7 @@ function drawSharedElement(
   viewers: UiViewers,
   id: string,
   element: UiElementDefinition,
-  updates: SharedUiUpdates | null,
+  updates: BaseUpdateUiHandlerRes | null,
   elementDescription: string,
   onButtonPressed: (presser: Player) => void,
 ): void {

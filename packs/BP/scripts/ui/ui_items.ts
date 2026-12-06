@@ -8,6 +8,7 @@
 
 import { ItemStack, Player, world } from "@minecraft/server";
 import { isUiItem } from "../data";
+import { giveItemToPlayer } from "../utils/item";
 
 /**
  * Prefix for the name tags Bedrock Energistics Core gives UI items from an
@@ -38,17 +39,6 @@ export function clearUiItemsFromPlayer(player: Player): void {
     if (item && isUiItem(item)) {
       playerInventory.setItem(i);
     }
-  }
-}
-
-/**
- * Gives a player back a real item they put into a UI slot. Whatever doesn't
- * fit in their inventory is dropped at their feet.
- */
-export function returnItemToPlayer(player: Player, item: ItemStack): void {
-  const leftover = player.getComponent("inventory")!.container.addItem(item);
-  if (leftover) {
-    player.dimension.spawnItem(leftover, player.location);
   }
 }
 
@@ -107,7 +97,7 @@ export function reclaimUiSlotChange(
 
   clearUiItemsFromPlayer(changer);
   if (putItem && !isUiItem(putItem)) {
-    returnItemToPlayer(changer, putItem);
+    giveItemToPlayer(changer, putItem);
   }
   return changer;
 }

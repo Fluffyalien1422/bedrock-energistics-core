@@ -69,7 +69,7 @@ export class RegisteredStandaloneUi {
    * @beta
    */
   get entityTypeId(): string {
-    return this.data.entityId;
+    return this.data.entityTypeId;
   }
 
   /**
@@ -261,8 +261,7 @@ export function registerStandaloneUi<
   const payload: RegisteredStandaloneUiData = {
     // definition
     id,
-    // The payload keeps the old name: it is a wire format.
-    entityId: entityTypeId,
+    entityTypeId,
     uiElements: ui.elements,
     updateInterval,
     // events

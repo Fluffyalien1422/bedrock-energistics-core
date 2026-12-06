@@ -24,7 +24,7 @@ The ID identifies your add-on's IPC router, so it must be unique in the world. A
 
 ## Registering
 
-Machines, item machines, and storage types must be registered while registration is open, which lasts from the moment scripts start running until 20 ticks after `worldLoad`. It then closes permanently, and registering after that throws. Register in your `worldLoad` handler, right after `init`. {@link isRegistrationOpen} tests whether the window is still open.
+Machines, item machines, standalone UIs, and storage types must be registered while registration is open, which lasts from the moment scripts start running until 20 ticks after `worldLoad`. It then closes permanently, and registering after that throws. Register in your `worldLoad` handler, right after `init`. {@link isRegistrationOpen} tests whether the window is still open.
 
 ## Asynchronous APIs
 

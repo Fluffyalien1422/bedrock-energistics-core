@@ -1,4 +1,5 @@
 import { getIpcRouter } from "./init.js";
+import { hashString } from "./misc_internal.js";
 
 /**
  * @internal
@@ -28,17 +29,9 @@ export enum IpcListenerType {
  * `MAX_ROUTER_UID_LENGTH` characters of anything.
  */
 function getRouterTag(): string {
-  const uid = getIpcRouter().uid;
-
-  // 32-bit FNV-1a, in base 36.
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < uid.length; i++) {
-    hash ^= uid.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
   // 2^32 is 7 digits in base 36. Padding keeps the tag a fixed length, so it
   // can't run into the ID that follows it.
-  return (hash >>> 0).toString(36).padStart(7, "0");
+  return hashString(getIpcRouter().uid).toString(36).padStart(7, "0");
 }
 
 /**

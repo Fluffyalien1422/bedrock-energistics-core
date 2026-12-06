@@ -116,7 +116,7 @@ In TypeScript, `registerMachine` infers the element IDs from a definition writte
 
 ## Updating Elements
 
-While a player has a machine's UI open, its elements are redrawn every `description.updateInterval` ticks (4 by default), and after a button is pressed. To make an element reflect the machine's state, give your machine definition an `updateUi` handler. It is called on each redraw and returns the state of the machine's storage bars, progress indicators, and buttons, keyed by element ID.
+While a player has a machine's UI open, its elements are redrawn every `description.updateInterval` ticks (4 by default), and after a button is pressed. To make an element reflect the machine's state, give your machine definition an `updateUi` handler. It is called on each redraw and returns the state of the machine's storage bars, progress indicators, buttons, and text, keyed by element ID.
 
 ```js
 handlers: {

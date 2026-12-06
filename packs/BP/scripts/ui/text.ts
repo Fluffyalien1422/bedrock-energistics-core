@@ -63,7 +63,7 @@ function applyFormattingCodes(codes: string[], text: string): string[] {
  * @returns The name tags, and whether the text needed more than `maxNameTags`
  * of them. Empty text gives no name tags.
  */
-export function splitTextIntoNameTags(
+function splitTextIntoNameTags(
   text: string,
   maxNameTags: number,
 ): { nameTags: string[]; overflowed: boolean } {

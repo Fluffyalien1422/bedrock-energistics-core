@@ -51,6 +51,21 @@ export function deepFreezeCopy<T>(value: T): T {
 }
 
 /**
+ * Hashes a string with 32-bit FNV-1a. Fast and well spread, but not
+ * cryptographic.
+ * @internal
+ * @returns The hash, as an unsigned 32-bit integer.
+ */
+export function hashString(text: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+/**
  * Finds the entity of a given type at a block location.
  * @internal
  * @remarks

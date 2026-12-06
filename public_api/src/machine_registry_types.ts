@@ -213,10 +213,9 @@ export interface UiButtonElementUpdateOptions {
    * The item's lore: lines shown under its name in the hover text.
    * @beta
    * @remarks
-   * Each line is a string or a `RawMessage`, so lines can be translated. A
-   * string line longer than 50 characters is truncated. At most 20 lines are
-   * kept, or 19 for an item without the `fluffyalien_energisticscore:ui_item`
-   * tag, since its marker takes the last line.
+   * Each line is a string or a `RawMessage`, so lines can be translated.
+   * Unlike `name`, lore isn't truncated: the game shows long lines, and many
+   * of them, in full.
    */
   lore?: (RawMessage | string)[];
   /**
@@ -379,6 +378,48 @@ export interface UiOptions<
    * @beta
    */
   elements: TElements;
+}
+
+/**
+ * The parts of an `updateUi` handler's result that machines and standalone UIs
+ * share.
+ * @beta
+ * @remarks
+ * Any `undefined` values will be filled with the values provided in the
+ * `defaults` property in the element definition (if applicable).
+ * @template TElements The UI's element definitions, inferred from
+ * `description.ui.elements`. See {@link UiElementIds}.
+ * @see {@link MachineUpdateUiHandlerRes}, {@link StandaloneUiUpdateUiHandlerRes}.
+ */
+export interface BaseUpdateUiHandlerRes<
+  TElements extends UiElementDefinitions = UiElementDefinitions,
+> {
+  /**
+   * Updates for progress indicator elements, keyed by element ID. The value is
+   * either the frame of the progress indicator, or options that also set its
+   * label. A number is shorthand for `{ value: number }`.
+   * @beta
+   */
+  progressIndicators?: UiElementUpdates<
+    TElements,
+    "progressIndicator",
+    number | UiProgressIndicatorElementUpdateOptions
+  >;
+  /**
+   * Updates for button elements, keyed by element ID.
+   * @beta
+   */
+  buttons?: UiElementUpdates<TElements, "button", UiButtonElementUpdateOptions>;
+  /**
+   * Updates for text elements, keyed by element ID. The value is either the
+   * text, or options holding it. A string is shorthand for `{ text: string }`.
+   * @beta
+   */
+  texts?: UiElementUpdates<
+    TElements,
+    "text",
+    string | UiTextElementUpdateOptions
+  >;
 }
 
 // -- end ui --
@@ -639,7 +680,7 @@ export interface MachineUpdateUiHandlerArg extends MachineCallbackArg {
  */
 export interface MachineUpdateUiHandlerRes<
   TElements extends UiElementDefinitions = UiElementDefinitions,
-> {
+> extends BaseUpdateUiHandlerRes<TElements> {
   /**
    * Updates for storage bar elements, keyed by element ID.
    * @beta
@@ -648,32 +689,6 @@ export interface MachineUpdateUiHandlerRes<
     TElements,
     "storageBar",
     UiStorageBarElementUpdateOptions
-  >;
-  /**
-   * Updates for progress indicator elements, keyed by element ID. The value is
-   * either the frame of the progress indicator, or options that also set its
-   * label. A number is shorthand for `{ value: number }`.
-   * @beta
-   */
-  progressIndicators?: UiElementUpdates<
-    TElements,
-    "progressIndicator",
-    number | UiProgressIndicatorElementUpdateOptions
-  >;
-  /**
-   * Updates for button elements, keyed by element ID.
-   * @beta
-   */
-  buttons?: UiElementUpdates<TElements, "button", UiButtonElementUpdateOptions>;
-  /**
-   * Updates for text elements, keyed by element ID. The value is either the
-   * text, or options holding it. A string is shorthand for `{ text: string }`.
-   * @beta
-   */
-  texts?: UiElementUpdates<
-    TElements,
-    "text",
-    string | UiTextElementUpdateOptions
   >;
 }
 

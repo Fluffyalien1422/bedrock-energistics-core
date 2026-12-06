@@ -6,7 +6,7 @@ import { UiElementDefinition } from "./machine_registry_types.js";
 export interface RegisteredStandaloneUiData {
   // definition
   id: string;
-  entityId: string;
+  entityTypeId: string;
   uiElements: Record<string, UiElementDefinition>;
   updateInterval?: number;
   // script events
