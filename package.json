@@ -13,7 +13,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@minecraft/server": "2.8.0",
+    "@minecraft/server": "2.11.0",
     "@minecraft/server-ui": "2.1.0",
     "@minecraft/vanilla-data": "1.26.30",
     "esbuild": "^0.28.1",

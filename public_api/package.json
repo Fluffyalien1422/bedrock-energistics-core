@@ -28,11 +28,11 @@
     "build": "tsc"
   },
   "devDependencies": {
-    "@minecraft/server": "2.8.0",
+    "@minecraft/server": "2.11.0",
     "@minecraft/vanilla-data": "1.26.30"
   },
   "peerDependencies": {
-    "@minecraft/server": "^2.8.0",
+    "@minecraft/server": "^2.11.0",
     "@minecraft/vanilla-data": ">=1.26.30"
   },
   "dependencies": {
