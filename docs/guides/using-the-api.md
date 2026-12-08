@@ -16,7 +16,7 @@ world.afterEvents.worldLoad.subscribe(() => {
 });
 ```
 
-The ID identifies your add-on's IPC router, so it must be unique in the world. Anything identifying your add-on works. If your add-on creates a router of its own with `mcbe-addon-ipc`, give that one a different ID, since two routers sharing an ID receive each other's messages.
+The ID identifies your add-on's IPC router, so it must be unique in the world. Anything identifying your add-on works, as long as it has no spaces. If your add-on creates a router of its own with `mcbe-addon-ipc`, give that one a different ID, since two routers sharing an ID receive each other's messages.
 
 `init` throws if Bedrock Energistics Core is not in the world. If your add-on can run without it, check with {@link isBedrockEnergisticsCoreInWorld} first.
 

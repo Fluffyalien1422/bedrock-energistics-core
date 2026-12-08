@@ -25,9 +25,9 @@ let initBecVersion: string | undefined;
  * together. See
  * [Versioning](https://fluffyalien1422.github.io/bedrock-energistics-core/api/documents/Guides.Versioning.html).
  * @param uid A unique ID. Must be between one and `MAX_ROUTER_UID_LENGTH`
- * characters (see `mcbe-addon-ipc`).
+ * characters (see `mcbe-addon-ipc`), and can't contain spaces.
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidState} if this package has already been initialized, if Bedrock Energistics Core is not in the world, or if called before `worldLoad`.
- * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidArgument} if `uid` is empty or too long.
+ * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidArgument} if `uid` is empty, too long, or contains a space.
  */
 export function init(uid: string): void {
   if (ipcRouter) {
@@ -46,7 +46,7 @@ export function init(uid: string): void {
   } catch {
     raisePublic(
       PublicErrorType.InvalidArgument,
-      `Cannot initialize library. The unique ID '${uid}' is ${uid.length.toString()} characters; it must be between 1 and ${ipc.MAX_ROUTER_UID_LENGTH.toString()}.`,
+      `Cannot initialize library. The unique ID '${uid}' must be between 1 and ${ipc.MAX_ROUTER_UID_LENGTH.toString()} characters, and can't contain spaces.`,
     );
   }
 

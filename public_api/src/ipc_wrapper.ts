@@ -36,7 +36,7 @@ export function ipcSendAny(
   event: string,
   payload: ipc.SerializableValue,
 ): void {
-  void getIpcRouter().sendAuto({ event, payload });
+  getIpcRouter().send({ event, payload });
 }
 
 /**
@@ -65,7 +65,7 @@ export async function ipcInvoke<TResult extends ipc.SerializableValue>(
 ): Promise<TResult> {
   // Failures are returned rather than thrown so they can be told apart from
   // other IPC errors without inspecting what was caught.
-  const result = await getIpcRouter().invokeAuto({
+  const result = await getIpcRouter().invoke({
     event,
     payload,
     throwFailures: false,

@@ -40,7 +40,7 @@ export function registerListener(
 
 /** Sends an event without awaiting a response. */
 export function ipcSend(event: string, payload: ipc.SerializableValue): void {
-  void ipcRouter.sendAuto({ event, payload });
+  ipcRouter.send({ event, payload });
 }
 
 /** Sends an event and resolves with the handler's result. */
@@ -49,5 +49,5 @@ export function ipcInvoke(
   payload: ipc.SerializableValue,
   throwFailures = true,
 ): Promise<ipc.SerializableValue> {
-  return ipcRouter.invokeAuto({ event, payload, throwFailures });
+  return ipcRouter.invoke({ event, payload, throwFailures });
 }
