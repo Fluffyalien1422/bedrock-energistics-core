@@ -9,6 +9,7 @@ import {
   StorageTypeTextureDescription,
   StorageTypeTexturePreset,
 } from "@/public_api/src";
+import { getStorageScoreboardObjectiveId } from "@/public_api/src/machine_data_internal";
 
 const storageTypeRegistry = new Map<string, InternalRegisteredStorageType>();
 
@@ -32,6 +33,14 @@ export class InternalRegisteredStorageType extends RegisteredStorageType {
 
   static getAllIdsInternal(): MapIterator<string> {
     return storageTypeRegistry.keys();
+  }
+
+  /**
+   * @returns every registered storage type, in the order they were first
+   * registered.
+   */
+  static getAllInternal(): MapIterator<InternalRegisteredStorageType> {
+    return storageTypeRegistry.values();
   }
 
   /**
@@ -114,7 +123,7 @@ function registerStorageType(data: StorageTypeDefinition): void {
 
   // Each storage type gets its own scoreboard objective; machine storage
   // amounts of this type are stored as participant scores on it (see data.ts).
-  const objectiveId = `fluffyalien_energisticscore:storage${data.id}`;
+  const objectiveId = getStorageScoreboardObjectiveId(data.id);
 
   if (!world.scoreboard.getObjective(objectiveId)) {
     world.scoreboard.addObjective(objectiveId);

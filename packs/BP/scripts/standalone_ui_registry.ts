@@ -101,6 +101,14 @@ export class InternalRegisteredStandaloneUi extends RegisteredStandaloneUi {
   }
 
   /**
+   * @returns every registered standalone UI, in the order they were first
+   * registered.
+   */
+  static getAllInternal(): MapIterator<InternalRegisteredStandaloneUi> {
+    return standaloneUiRegistry.values();
+  }
+
+  /**
    * @returns the standalone UI whose entity has the type id `entityTypeId`, or
    * `undefined` if no standalone UI uses that entity.
    */

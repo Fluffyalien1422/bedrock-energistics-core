@@ -95,13 +95,21 @@ export function getMachineEntityBlockUniqueId(entity: Entity): string {
 }
 
 /**
+ * The ID of the scoreboard objective that holds machine storage amounts of a
+ * storage type. The core pack creates it when the type is registered.
+ * @internal
+ */
+export function getStorageScoreboardObjectiveId(type: string): string {
+  return `fluffyalien_energisticscore:storage${type}`;
+}
+
+/**
  * @internal
  */
 export function getStorageScoreboardObjective(
   type: string,
 ): ScoreboardObjective | undefined {
-  const id = `fluffyalien_energisticscore:storage${type}`;
-  return world.scoreboard.getObjective(id);
+  return world.scoreboard.getObjective(getStorageScoreboardObjectiveId(type));
 }
 
 /**

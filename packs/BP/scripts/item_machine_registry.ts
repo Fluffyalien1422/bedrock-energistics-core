@@ -73,6 +73,14 @@ export class InternalRegisteredItemMachine extends RegisteredItemMachine {
   }
 
   /**
+   * @returns every registered item machine, in the order they were first
+   * registered.
+   */
+  static getAllInternal(): MapIterator<InternalRegisteredItemMachine> {
+    return itemMachineRegistry.values();
+  }
+
+  /**
    * @throws Throws a `PublicError`, since an unregistered ID is usually the
    * fault of the add-on that asked for it. Reached from an IPC listener, the
    * message is returned to that add-on.

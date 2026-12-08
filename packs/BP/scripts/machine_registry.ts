@@ -171,6 +171,13 @@ export class InternalRegisteredMachine extends RegisteredMachine {
   }
 
   /**
+   * @returns every registered machine, in the order they were first registered.
+   */
+  static getAllInternal(): MapIterator<InternalRegisteredMachine> {
+    return machineRegistry.values();
+  }
+
+  /**
    * Like {@link InternalRegisteredMachine.getInternal} but throws instead of
    * returning `undefined`. Use when the machine is expected to exist (e.g. in a
    * block event for a machine block).
