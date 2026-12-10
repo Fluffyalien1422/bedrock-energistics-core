@@ -623,26 +623,26 @@
     ]
   },
 
-  "slot_text": {
+  "container_slot_text": {
     "_doc": {
       "summary": "A label showing the hover text (name and lore) of the item in a container slot, without drawing the slot itself.",
-      "remarks": "For a text element, use 'slot_text_block', which stacks one of these per slot. This label suits a single slot, such as showing a button's 'name' and 'lore' as text. The label is as wide as its parent and as tall as its text, which wraps, so the parent needs a width that doesn't depend on its children: a parent sized '100%c' wide makes the sizes circular, which crashes the game. An item without the 'fluffyalien_energisticscore:ui_item' tag ends with a blank line, its UI item marker.",
+      "remarks": "Use it to show a text element, with '$index' set to the element's 'index'. It can also show a button's 'name' and 'lore' as text. The label is as wide as its parent and as tall as its text, which wraps, so the parent needs a width that doesn't depend on its children: a parent sized '100%c' wide makes the sizes circular, which crashes the game. An item without the 'fluffyalien_energisticscore:ui_item' tag ends with a blank line, its UI item marker.",
       "props": {
-        "$index": "The index of the item in the 'container_items' collection. Defaults to 0.",
-        "$slot_text_color": "The text color. Defaults to white, [1.0, 1.0, 1.0].",
-        "$slot_text_font_scale_factor": "The font scale factor. Defaults to 1.0.",
-        "$slot_text_alignment": "The text alignment: 'left', 'center' or 'right'. Defaults to 'left'.",
-        "$slot_text_shadow": "Whether the text has a shadow. Defaults to false."
+        "$index": "The index of the item in the 'container_items' collection. For a text element, this should match its 'index'. Defaults to 0.",
+        "$container_slot_text_color": "The text color. Defaults to white, [1.0, 1.0, 1.0].",
+        "$container_slot_text_font_scale_factor": "The font scale factor. Defaults to 1.0.",
+        "$container_slot_text_alignment": "The text alignment: 'left', 'center' or 'right'. Defaults to 'left'.",
+        "$container_slot_text_shadow": "Whether the text has a shadow. Defaults to false."
       }
     },
 
     "type": "stack_panel",
 
     "$index|default": 0,
-    "$slot_text_color|default": [1.0, 1.0, 1.0],
-    "$slot_text_font_scale_factor|default": 1.0,
-    "$slot_text_alignment|default": "left",
-    "$slot_text_shadow|default": false,
+    "$container_slot_text_color|default": [1.0, 1.0, 1.0],
+    "$container_slot_text_font_scale_factor|default": 1.0,
+    "$container_slot_text_alignment|default": "left",
+    "$container_slot_text_shadow|default": false,
 
     "size": ["100%", "100%c"],
     "anchor_from": "top_left",
@@ -656,10 +656,10 @@
           "type": "label",
           "collection_index": "$index",
           "size": ["100%", "default"],
-          "color": "$slot_text_color",
-          "font_scale_factor": "$slot_text_font_scale_factor",
-          "text_alignment": "$slot_text_alignment",
-          "shadow": "$slot_text_shadow",
+          "color": "$container_slot_text_color",
+          "font_scale_factor": "$container_slot_text_font_scale_factor",
+          "text_alignment": "$container_slot_text_alignment",
+          "shadow": "$container_slot_text_shadow",
           "localize": false,
           "text": "#hover_text",
           "bindings": [
@@ -673,85 +673,6 @@
               "binding_collection_name": "container_items"
             }
           ]
-        }
-      }
-    ]
-  },
-
-  "slot_text_block": {
-    "_doc": {
-      "summary": "Shows a text element: a column of 'slot_text' labels, one per slot of the element.",
-      "remarks": "Set '$start_index' and '$size' to the text element's 'startIndex' and 'size'. Each slot's text is its own label, so a place where Bedrock Energistics Core split the text across slots shows as a line break. At most 8 slots are shown. Like 'slot_text', the block is as wide as its parent and as tall as its text, so the parent needs a width that doesn't depend on its children.",
-      "props": {
-        "$start_index": "The index of the text element's first slot in the 'container_items' collection. This should match the element's 'startIndex'. Defaults to 0.",
-        "$size": "The number of slots the text element uses, up to 8. This should match the element's 'size'. Defaults to 1.",
-        "$slot_text_color": "The text color. Defaults to white, [1.0, 1.0, 1.0].",
-        "$slot_text_font_scale_factor": "The font scale factor. Defaults to 1.0.",
-        "$slot_text_alignment": "The text alignment: 'left', 'center' or 'right'. Defaults to 'left'.",
-        "$slot_text_shadow": "Whether the text has a shadow. Defaults to false."
-      }
-    },
-
-    "type": "stack_panel",
-    "orientation": "vertical",
-
-    "$start_index|default": 0,
-    "$size|default": 1,
-    "$slot_text_color|default": [1.0, 1.0, 1.0],
-    "$slot_text_font_scale_factor|default": 1.0,
-    "$slot_text_alignment|default": "left",
-    "$slot_text_shadow|default": false,
-
-    "size": ["100%", "100%c"],
-    "anchor_from": "top_left",
-    "anchor_to": "top_left",
-
-    "controls": [
-      {
-        "line0@fluffyalien_energisticscore:common_v2.slot_text": {
-          "$index": "$start_index"
-        }
-      },
-      {
-        "line1@fluffyalien_energisticscore:common_v2.slot_text": {
-          "$index": "($start_index+1)",
-          "ignored": "($size < 2)"
-        }
-      },
-      {
-        "line2@fluffyalien_energisticscore:common_v2.slot_text": {
-          "$index": "($start_index+2)",
-          "ignored": "($size < 3)"
-        }
-      },
-      {
-        "line3@fluffyalien_energisticscore:common_v2.slot_text": {
-          "$index": "($start_index+3)",
-          "ignored": "($size < 4)"
-        }
-      },
-      {
-        "line4@fluffyalien_energisticscore:common_v2.slot_text": {
-          "$index": "($start_index+4)",
-          "ignored": "($size < 5)"
-        }
-      },
-      {
-        "line5@fluffyalien_energisticscore:common_v2.slot_text": {
-          "$index": "($start_index+5)",
-          "ignored": "($size < 6)"
-        }
-      },
-      {
-        "line6@fluffyalien_energisticscore:common_v2.slot_text": {
-          "$index": "($start_index+6)",
-          "ignored": "($size < 7)"
-        }
-      },
-      {
-        "line7@fluffyalien_energisticscore:common_v2.slot_text": {
-          "$index": "($start_index+7)",
-          "ignored": "($size < 8)"
         }
       }
     ]

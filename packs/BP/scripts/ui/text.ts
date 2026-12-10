@@ -1,7 +1,8 @@
 /**
- * The text element: a run of container slots whose items' name tags carry a
- * string, for `slot_text` labels in JSON UI to show. An item name tag holds at
- * most 255 characters, so longer text is split across the slots.
+ * The text element: a container slot whose item's hover text carries a string,
+ * for a `container_slot_text` label in JSON UI to show. The first line goes in
+ * the item's name tag and the rest in its lore: lore alone would still be
+ * shown under the item's blank name, a blank line.
  */
 
 import { UiTextElementDefinition } from "@/public_api/src";
@@ -10,12 +11,22 @@ import {
   nameTagLength,
   sliceToNameTagLength,
 } from "@/public_api/src/name_tag_internal";
-import { DEFAULT_TEXT_SIZE } from "@/public_api/src/ui_internal";
 import { Container, ItemStack } from "@minecraft/server";
 import { isUiItem, UI_EMPTY_SLOT_ITEM_ID } from "../data";
 import { logWarn } from "../log";
+import {
+  MAX_LORE_LINE_COUNT,
+  MAX_LORE_LINE_LENGTH,
+  sliceToLoreLineLength,
+} from "../utils/item";
 import { UiViewers } from "./open_uis";
 import { reclaimUiSlotChange, UI_ITEM_NAME_PREFIX } from "./ui_items";
+
+/**
+ * Starts each lore line: lore is purple and italic unless its formatting is
+ * reset.
+ */
+const LORE_LINE_PREFIX = "§r";
 
 /**
  * The elements whose text has been cut off, so that the warning is only
@@ -51,71 +62,102 @@ function applyFormattingCodes(codes: string[], text: string): string[] {
 }
 
 /**
- * Splits text into name tags, one per slot.
- * @remarks
- * Each name tag starts with {@link UI_ITEM_NAME_PREFIX} and the formatting
- * codes still in effect from the name tags before it, since each one is shown
- * by its own label. A split is made at the last line break or space that fits,
- * and that character is dropped since the next label starts on a new line
- * anyway. A word too long for a name tag is split wherever it has to be, but
- * never between a `§` and its code.
- * @param maxNameTags How many name tags there is room for.
- * @returns The name tags, and whether the text needed more than `maxNameTags`
- * of them. Empty text gives no name tags.
+ * Ends a piece of text at its last break character. Each of `breakCharacters`
+ * is tried in turn, so the first one the piece contains wins. The break
+ * character is dropped, since what follows starts on a new line anyway. A
+ * piece without any is kept whole.
+ * @returns The piece, and how much of the text it used up.
  */
-function splitTextIntoNameTags(
-  text: string,
-  maxNameTags: number,
-): { nameTags: string[]; overflowed: boolean } {
-  const nameTags: string[] = [];
-  let rest = text;
-  let codes: string[] = [];
-
-  while (rest.length) {
-    if (nameTags.length === maxNameTags) {
-      return { nameTags, overflowed: true };
-    }
-
-    const prefix =
-      UI_ITEM_NAME_PREFIX + codes.map((code) => `§${code}`).join("");
-    // Name tags are measured in UTF-8 bytes, where a '§' takes two.
-    const room = MAX_ITEM_NAME_TAG_LENGTH - nameTagLength(prefix);
-
-    if (nameTagLength(rest) <= room) {
-      nameTags.push(prefix + rest);
-      break;
-    }
-
-    // Never separates a '§' from its code.
-    let piece = sliceToNameTagLength(rest, room);
-
-    // The last line break or space, whichever comes later, so that each name
-    // tag holds as much as it can. The break character is dropped.
-    const end = Math.max(piece.lastIndexOf("\n"), piece.lastIndexOf(" "));
-    let next: number;
-    if (end > 0) {
-      piece = piece.slice(0, end);
-      next = end + 1;
-    } else {
-      next = piece.length;
-    }
-
-    nameTags.push(prefix + piece);
-    codes = applyFormattingCodes(codes, piece);
-    rest = rest.slice(next);
+function endAtBreak(
+  piece: string,
+  breakCharacters: readonly string[],
+): [string, number] {
+  for (const character of breakCharacters) {
+    const end = piece.lastIndexOf(character);
+    if (end > 0) return [piece.slice(0, end), end + 1];
   }
-
-  return { nameTags, overflowed: false };
+  return [piece, piece.length];
 }
 
 /**
- * Draws a text element: one name tag per slot, from
- * {@link splitTextIntoNameTags}, on the empty slot item, which has a blank name
- * of its own. Slots past the end of the text get it without a name. A slot
- * that already shows the right name tag is left alone.
+ * Splits text into a name tag and lore.
  * @remarks
- * A player can't do anything useful with these slots, but they are still
- * slots: anything a player takes out or puts in is cleaned up first, the way
+ * The name tag is {@link UI_ITEM_NAME_PREFIX} and the first line, split at its
+ * last space that fits if it's too long for a name tag.
+ *
+ * The rest goes in as few lore lines as it fits in. Formatting carries over a
+ * line break inside a lore line, but not from one lore line to the next, so
+ * each lore line starts with {@link LORE_LINE_PREFIX} and the formatting codes
+ * still in effect from the text before it. A lore line ends at its last line
+ * break that fits, or failing that its last space, where the split shows as a
+ * line break.
+ *
+ * A word too long for a name tag or a lore line is split wherever it has to
+ * be, but never between a `§` and its code.
+ * @returns The name tag and lore, and whether the text needed more lore lines
+ * than an item accepts. Empty text gives neither.
+ */
+function splitText(text: string): {
+  nameTag: string | undefined;
+  lore: string[];
+  overflowed: boolean;
+} {
+  if (!text) return { nameTag: undefined, lore: [], overflowed: false };
+
+  const lineEnd = text.indexOf("\n");
+  const firstLine = lineEnd === -1 ? text : text.slice(0, lineEnd);
+  // Name tags are measured in UTF-8 bytes, where a '§' takes two.
+  const nameTagRoom =
+    MAX_ITEM_NAME_TAG_LENGTH - nameTagLength(UI_ITEM_NAME_PREFIX);
+
+  let nameTagText = firstLine;
+  let rest = lineEnd === -1 ? "" : text.slice(lineEnd + 1);
+  if (nameTagLength(firstLine) > nameTagRoom) {
+    let used: number;
+    [nameTagText, used] = endAtBreak(
+      sliceToNameTagLength(firstLine, nameTagRoom),
+      [" "],
+    );
+    rest = text.slice(used);
+  }
+  const nameTag = UI_ITEM_NAME_PREFIX + nameTagText;
+
+  const lore: string[] = [];
+  let codes = applyFormattingCodes([], nameTagText);
+
+  while (rest.length) {
+    if (lore.length === MAX_LORE_LINE_COUNT) {
+      return { nameTag, lore, overflowed: true };
+    }
+
+    const prefix = LORE_LINE_PREFIX + codes.map((code) => `§${code}`).join("");
+    const room = MAX_LORE_LINE_LENGTH - prefix.length;
+
+    if (rest.length <= room) {
+      lore.push(prefix + rest);
+      break;
+    }
+
+    // A line break first: ending there doesn't add a line break of its own.
+    const [piece, used] = endAtBreak(sliceToLoreLineLength(rest, room), [
+      "\n",
+      " ",
+    ]);
+    lore.push(prefix + piece);
+    codes = applyFormattingCodes(codes, piece);
+    rest = rest.slice(used);
+  }
+
+  return { nameTag, lore, overflowed: false };
+}
+
+/**
+ * Draws a text element: the empty slot item, which has a blank name of its
+ * own, with the name tag and lore from {@link splitText}. Empty text leaves it
+ * blank. A slot that already shows the right text is left alone.
+ * @remarks
+ * A player can't do anything useful with this slot, but it is still a slot:
+ * anything a player takes out or puts in is cleaned up first, the way
  * progress indicators do it.
  * @param elementDescription Names the element in warnings.
  */
@@ -126,32 +168,27 @@ export function handleText(
   elementDescription: string,
   text = "",
 ): void {
-  const size = element.size ?? DEFAULT_TEXT_SIZE;
-
-  const { nameTags, overflowed } = splitTextIntoNameTags(text, size);
+  const { nameTag, lore, overflowed } = splitText(text);
   if (overflowed && !warnedOverflows.has(elementDescription)) {
     warnedOverflows.add(elementDescription);
     logWarn(
-      `The text for ${elementDescription} doesn't fit in its ${size.toString()} slot(s) and was cut off. Give it a larger 'size'.`,
+      `The text for ${elementDescription} is too long for a text element, which holds about ${(MAX_LORE_LINE_COUNT * MAX_LORE_LINE_LENGTH).toString()} characters, and was cut off.`,
     );
   }
 
-  for (let i = 0; i < size; i++) {
-    const slot = element.startIndex + i;
-    const nameTag = nameTags.at(i);
-
-    const current = inventory.getItem(slot);
-    if (!current || !isUiItem(current)) {
-      reclaimUiSlotChange(viewers, isUiItem, current);
-    } else if (
-      current.typeId === UI_EMPTY_SLOT_ITEM_ID &&
-      current.nameTag === nameTag
-    ) {
-      continue;
-    }
-
-    const item = new ItemStack(UI_EMPTY_SLOT_ITEM_ID);
-    if (nameTag !== undefined) item.nameTag = nameTag;
-    inventory.setItem(slot, item);
+  const current = inventory.getItem(element.index);
+  if (!current || !isUiItem(current)) {
+    reclaimUiSlotChange(viewers, isUiItem, current);
+  } else if (
+    current.typeId === UI_EMPTY_SLOT_ITEM_ID &&
+    current.nameTag === nameTag &&
+    JSON.stringify(current.getLore()) === JSON.stringify(lore)
+  ) {
+    return;
   }
+
+  const item = new ItemStack(UI_EMPTY_SLOT_ITEM_ID);
+  if (nameTag !== undefined) item.nameTag = nameTag;
+  if (lore.length) item.setLore(lore);
+  inventory.setItem(element.index, item);
 }

@@ -214,8 +214,9 @@ export interface UiButtonElementUpdateOptions {
    * @beta
    * @remarks
    * Each line is a string or a `RawMessage`, so lines can be translated.
-   * Unlike `name`, lore isn't truncated: the game shows long lines, and many
-   * of them, in full.
+   * The game allows up to 100 lines of up to 1,000 characters each, including
+   * the marker line an item shown as a copy gets. Lore past that can't be set:
+   * the button shows an error item instead, and a warning is logged.
    */
   lore?: (RawMessage | string)[];
   /**
@@ -255,11 +256,12 @@ export interface UiTextElementUpdateOptions {
    * The text to show. Formatting codes are allowed.
    * @beta
    * @remarks
-   * Text longer than one item name tag is split across the element's slots,
-   * at a line break or a space where possible. Each slot's text is a separate
-   * label in JSON UI, so a split shows as a line break, and formatting codes
-   * are carried over it. Text that doesn't fit in `size` slots is cut off,
-   * with a warning in the content log.
+   * A text element holds about 100,000 characters. The first line is shown as
+   * the item's name, which holds about 250 characters of plain text (each `§`
+   * takes two), and the rest as its lore, in lines of up to 1,000 characters.
+   * A first line or paragraph too long for that is split at a space where
+   * possible, which shows as a line break; formatting codes carry over it.
+   * Text that doesn't fit is cut off, with a warning in the content log.
    * @default ""
    */
   text?: string;
@@ -270,25 +272,17 @@ export interface UiTextElementUpdateOptions {
  * such as a page of a book.
  * @beta
  * @remarks
- * The text is carried by the name tags of the items in `size` slots, so draw
- * it with the `slot_text_block` JSON UI element rather than as slots. An item
- * name tag holds about 250 characters of plain text (each `§` takes two), so
- * give longer text more slots.
+ * The text is carried by the hover text (name and lore) of the item in the
+ * element's slot, so draw it with the `container_slot_text` JSON UI element
+ * rather than as a slot.
  */
 export interface UiTextElementDefinition {
   type: "text";
   /**
-   * The index of the first slot of this element in the JSON UI.
+   * The index of this element's slot in the JSON UI.
    * @beta
    */
-  startIndex: number;
-  /**
-   * The number of slots to split the text across. `slot_text_block` shows up
-   * to 8.
-   * @beta
-   * @default 1
-   */
-  size?: number;
+  index: number;
   /**
    * Default values to fill in any `undefined` values returned by `updateUi`.
    * @beta

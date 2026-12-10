@@ -207,11 +207,11 @@ Drawn with `container_slot_nobg_noclick`, a button becomes an icon the player ca
 
 ## Text
 
-A text element shows text in the UI, such as a description or a page of a book. Its text is carried by the name tags of the items in its slots, and the `slot_text_block` JSON UI element shows them as a column of labels, without drawing the slots.
+A text element shows text in the UI, such as a description or a page of a book. Its text is carried by the hover text of the item in its slot, and the `container_slot_text` JSON UI element shows it as a label, without drawing the slot.
 
 ```js
 // In the element definitions:
-status: { type: "text", startIndex: 6, size: 2 },
+status: { type: "text", index: 6 },
 
 // In `updateUi`'s result:
 texts: {
@@ -219,17 +219,16 @@ texts: {
 },
 ```
 
-An item name tag holds about 250 characters of plain text, where each `§` counts as two, so text longer than that is split across the element's `size` slots, at a line break or a space where possible. Each slot's text is its own label, so a split shows as a line break, and formatting codes carry over it. Text that doesn't fit is cut off, with a warning in the content log. See {@link UiTextElementUpdateOptions}.
+A text element holds about 100,000 characters. The first line is shown as the item's name, which holds about 250 characters of plain text, where each `§` counts as two. The rest is shown as its lore, in lines of up to 1,000 characters. A first line or paragraph too long for that is split at a space where possible, which shows as a line break, and formatting codes carry over it. Text that doesn't fit is cut off, with a warning in the content log. See {@link UiTextElementUpdateOptions}.
 
 ```json
 {
-  "status@fluffyalien_energisticscore:common_v2.slot_text_block": {
-    "$start_index": 6,
-    "$size": 2,
+  "status@fluffyalien_energisticscore:common_v2.container_slot_text": {
+    "$index": 6,
     "size": [120, "100%c"],
     "offset": [8, 48]
   }
 }
 ```
 
-Give the block a width that doesn't depend on its children, since the labels wrap to the width they are given. See the [JSON UI Reference](../json-ui-ref.md).
+Give the label a width that doesn't depend on its children, since the text wraps to the width it is given. See the [JSON UI Reference](../json-ui-ref.md).

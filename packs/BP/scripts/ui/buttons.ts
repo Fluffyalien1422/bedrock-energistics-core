@@ -112,9 +112,10 @@ function createButtonItem(
       `Expected the lore for ${elementDescription} to be an array but got ${JSON.stringify(rawLore)}. It was ignored.`,
     );
   }
-  // Not cut down to the 20 lines of 50 characters that the `setLore` docs
-  // give: the game doesn't enforce them. Copied, since the element's defaults
-  // are frozen and the marker is added to the end.
+  // Not cut down to fit. The game allows 100 lines of 1,000 characters, not
+  // the 20 lines of 50 that the `setLore` docs give, and setLore throws past
+  // that, which is reported below. Copied, since the element's defaults are
+  // frozen and the marker is added to the end.
   const lore = Array.isArray(rawLore)
     ? [...(rawLore as (RawMessage | string)[])]
     : [];

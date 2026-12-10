@@ -15,12 +15,6 @@ export const DEFAULT_UI_UPDATE_INTERVAL = 4;
 export const DEFAULT_STORAGE_BAR_SIZE = 4;
 
 /**
- * How many slots a text element uses when its definition doesn't say.
- * @internal
- */
-export const DEFAULT_TEXT_SIZE = 1;
-
-/**
  * Checks a UI definition's `updateInterval` before it is registered.
  * @internal
  * @param registering What is being registered, for the error, e.g. "machine
@@ -55,13 +49,10 @@ export function getUiElementSlots(element: UiElementDefinition): number[] {
       const size = element.size ?? DEFAULT_STORAGE_BAR_SIZE;
       return Array.from({ length: size }, (_, i) => element.startIndex + i);
     }
-    case "text": {
-      const size = element.size ?? DEFAULT_TEXT_SIZE;
-      return Array.from({ length: size }, (_, i) => element.startIndex + i);
-    }
     case "itemSlot":
     case "progressIndicator":
     case "button":
+    case "text":
       return [element.index];
     default:
       // Unreachable through the type system. A definition from JavaScript is
@@ -158,11 +149,8 @@ export function validateUiElements(
         break;
       case "itemSlot":
       case "button":
-        expectSlotIndex(elementId, "index", element.index);
-        break;
       case "text":
-        expectSlotIndex(elementId, "startIndex", element.startIndex);
-        expectSize(element.size);
+        expectSlotIndex(elementId, "index", element.index);
         break;
     }
 
