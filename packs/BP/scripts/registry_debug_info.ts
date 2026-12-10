@@ -131,23 +131,24 @@ export function describeRegistry(
 ): RegistryEntryDebugInfo[] {
   switch (registry) {
     case DebugRegistry.Machine:
-      return Array.from(InternalRegisteredMachine.getAllInternal(), (machine) =>
-        describeMachine(machine),
+      return Array.from(
+        InternalRegisteredMachine.getAllInternal(),
+        describeMachine,
       );
     case DebugRegistry.ItemMachine:
       return Array.from(
         InternalRegisteredItemMachine.getAllInternal(),
-        (itemMachine) => describeItemMachine(itemMachine),
+        describeItemMachine,
       );
     case DebugRegistry.StorageType:
       return Array.from(
         InternalRegisteredStorageType.getAllInternal(),
-        (storageType) => describeStorageType(storageType),
+        describeStorageType,
       );
     case DebugRegistry.StandaloneUi:
       return Array.from(
         InternalRegisteredStandaloneUi.getAllInternal(),
-        (standaloneUi) => describeStandaloneUi(standaloneUi),
+        describeStandaloneUi,
       );
   }
 }

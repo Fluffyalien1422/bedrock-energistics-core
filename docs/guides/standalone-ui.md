@@ -91,8 +91,7 @@ bec.registerStandaloneUi({
       elements: {
         nextPage: { type: "button", index: 0 },
         reward: { type: "button", index: 1 },
-        // Up to 3 name tags' worth of text.
-        pageText: { type: "text", startIndex: 2, size: 3 },
+        pageText: { type: "text", index: 2 },
       },
     },
   },

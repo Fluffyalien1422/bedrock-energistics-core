@@ -106,18 +106,15 @@ export function validateUiElements(
       );
     }
 
-    const expectSize = (size: number | undefined): void => {
-      if (size !== undefined && (!Number.isInteger(size) || size < 1)) {
-        fail(
-          `Expected 'size' of the element '${elementId}' to be a positive integer but got ${String(size)}.`,
-        );
-      }
-    };
-
     switch (element.type) {
       case "storageBar": {
         expectSlotIndex(elementId, "startIndex", element.startIndex);
-        expectSize(element.size);
+        const size = element.size;
+        if (size !== undefined && (!Number.isInteger(size) || size < 1)) {
+          fail(
+            `Expected 'size' of the element '${elementId}' to be a positive integer but got ${String(size)}.`,
+          );
+        }
 
         // The same check registerStorageType makes on a storage type's own
         // texture: a bar divides its capacity by the segment count.
