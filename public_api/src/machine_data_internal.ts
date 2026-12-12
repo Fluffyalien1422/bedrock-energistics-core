@@ -78,6 +78,24 @@ export function getBlockUniqueId(loc: DimensionLocation): string {
 }
 
 /**
+ * Reads a block uid (see {@link getBlockUniqueId}) back into its location.
+ * @returns The location, or `undefined` if `uid` isn't a block uid.
+ * @internal
+ */
+export function parseBlockUniqueId(
+  uid: string,
+): { x: number; y: number; z: number; dimensionId: string } | undefined {
+  const match = /^(-?\d+),(-?\d+),(-?\d+),(.+)$/.exec(uid);
+  if (!match) return undefined;
+  return {
+    x: Number(match[1]),
+    y: Number(match[2]),
+    z: Number(match[3]),
+    dimensionId: match[4],
+  };
+}
+
+/**
  * The block uid (see {@link getBlockUniqueId}) of the machine that a machine
  * entity is attached to.
  * @internal

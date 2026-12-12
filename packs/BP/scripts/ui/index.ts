@@ -38,9 +38,10 @@ import {
 } from "../machine_registry";
 import { InternalRegisteredStandaloneUi } from "../standalone_ui_registry";
 import {
+  markBlockUiReleasedByBreak,
   recordBlockUiOpened,
   recordBlockUiReleased,
-} from "./block_ui_recovery";
+} from "./block_ui_drops";
 import { checkButtonPress, forgetDrawnButtons, handleButton } from "./buttons";
 import { openMachineUi, updateItemSlots } from "./item_slots";
 import {
@@ -52,7 +53,6 @@ import {
   getUiContainer,
   isMachineUiValid,
   isUiElementInContainer,
-  markBlockUiReleasedByBreak,
   OpenMachineUi,
   OpenStandaloneUi,
   openMachineUis,

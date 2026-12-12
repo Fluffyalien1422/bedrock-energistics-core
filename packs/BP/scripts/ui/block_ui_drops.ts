@@ -1,15 +1,21 @@
 /**
- * A machine UI that is its block's own container is emptied of its elements
- * when the last player closes it (see releaseMachineUi in index.ts). If the
- * world stops while one is open, it is saved holding them, including copies of
- * the items in its item slots, which are stored with the block as well. Breaking
- * the block would then drop those items twice. So the open ones are recorded in
+ * Keeps a machine's item slots from dropping twice when its UI is its block's
+ * own container. While that UI is open, the container holds copies of the
+ * items in the item slots, which are stored with the block as well, and the
+ * game drops a container's contents when its block is broken. So
+ * destroyMachine (machine.ts) asks {@link didBlockContainerShowItemSlots}
+ * before dropping the stored items.
+ *
+ * A UI that is its block's own container is emptied of its elements when the
+ * last player closes it (see releaseMachineUi in index.ts). If the world stops
+ * while one is open, it is saved holding them. So the open ones are recorded in
  * a world dynamic property, and after a restart each is emptied of its elements
  * once its block is loaded.
  */
 
 import { system, world } from "@minecraft/server";
 import { isRegistrationOpen } from "@/public_api/src";
+import { parseBlockUniqueId } from "@/public_api/src/machine_data_internal";
 import { InternalRegisteredMachine } from "../machine_registry";
 import { clearUiElementSlots, openMachineUis } from "./open_uis";
 
@@ -57,16 +63,6 @@ export function recordBlockUiReleased(key: string): void {
 }
 
 /**
- * Whether a machine's block UI was open when the world last stopped, and its
- * block hasn't been emptied of the UI's elements yet: its container still
- * shows its item slots.
- * @param key The machine block's uid (see getBlockUniqueId).
- */
-export function isBlockUiLeftOpen(key: string): boolean {
-  return leftOpenKeys.has(key);
-}
-
-/**
  * Forgets a block UI that was left open, once its block is gone.
  * @param key The machine block's uid (see getBlockUniqueId).
  */
@@ -75,20 +71,41 @@ export function forgetBlockUiLeftOpen(key: string): void {
 }
 
 /**
- * Reads a block uid (see getBlockUniqueId) back into its location, or
- * `undefined` if it isn't one.
+ * Keys of the machine UIs that were their block's own container and stopped
+ * being tracked in the last few ticks because the block was no longer the
+ * machine. See {@link didBlockContainerShowItemSlots}.
  */
-function parseBlockUniqueId(
-  key: string,
-): { x: number; y: number; z: number; dimensionId: string } | undefined {
-  const match = /^(-?\d+),(-?\d+),(-?\d+),(.+)$/.exec(key);
-  if (!match) return undefined;
-  return {
-    x: Number(match[1]),
-    y: Number(match[2]),
-    z: Number(match[3]),
-    dimensionId: match[4],
-  };
+const blockUisReleasedByBreak = new Set<string>();
+
+/**
+ * Records that a machine UI that was its block's own container stopped being
+ * tracked because the block was broken or replaced.
+ * @param key The machine block's uid (see getBlockUniqueId).
+ */
+export function markBlockUiReleasedByBreak(key: string): void {
+  blockUisReleasedByBreak.add(key);
+  // Long enough for the break's handlers to run, whatever order the block
+  // container's close event and the block's onBreak run in.
+  system.runTimeout(() => {
+    blockUisReleasedByBreak.delete(key);
+  }, 2);
+}
+
+/**
+ * Whether a machine's block container showed its item slots when the game
+ * broke the block: its UI is open, stopped being tracked because of the break,
+ * or was left open when the world last stopped and hasn't been emptied since.
+ * The game drops those along with the block, so the item slots' stored items
+ * must not be dropped again.
+ * @param key The machine block's uid (see getBlockUniqueId).
+ */
+export function didBlockContainerShowItemSlots(key: string): boolean {
+  const ui = openMachineUis.get(key);
+  return (
+    (ui !== undefined && !ui.entity) ||
+    blockUisReleasedByBreak.has(key) ||
+    leftOpenKeys.has(key)
+  );
 }
 
 /**

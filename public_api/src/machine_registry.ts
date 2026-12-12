@@ -85,6 +85,10 @@ export class RegisteredMachine {
   /**
    * @returns The type ID of this machine's entity.
    * @beta
+   * @remarks
+   * Only meaningful when {@link RegisteredMachine.uiContainer} is `"entity"`.
+   * A machine whose UI is its block's own container has no entity, and this
+   * gives the default.
    */
   get entityTypeId(): string {
     return this.data.entityId ?? this.data.id;
@@ -93,6 +97,10 @@ export class RegisteredMachine {
   /**
    * @returns The default name tag for this machine's entity.
    * @beta
+   * @remarks
+   * Only meaningful when {@link RegisteredMachine.uiContainer} is `"entity"`.
+   * A machine whose UI is its block's own container has no entity, and this
+   * gives the default.
    */
   get defaultEntityNameTag(): string {
     return this.data.defaultEntityNameTag ?? this.data.id;
@@ -101,6 +109,10 @@ export class RegisteredMachine {
   /**
    * @returns Whether this machine has a persistent entity or not
    * @beta
+   * @remarks
+   * Only meaningful when {@link RegisteredMachine.uiContainer} is `"entity"`.
+   * A machine whose UI is its block's own container has no entity, and this
+   * is `false`.
    */
   get persistentEntity(): boolean {
     return this.data.persistentEntity ?? false;

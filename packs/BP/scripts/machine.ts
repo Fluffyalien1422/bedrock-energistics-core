@@ -25,9 +25,13 @@ import {
 } from "./data";
 import { MachineNetwork } from "./network";
 import { raise, raisePublic } from "./log";
-import { forgetBlockUiLeftOpen } from "./ui/block_ui_recovery";
 import {
   didBlockContainerShowItemSlots,
+  forgetBlockUiLeftOpen,
+} from "./ui/block_ui_drops";
+import { flushItemSlotsFromContainer } from "./ui/item_slots";
+import {
+  clearUiElementSlots,
   hasBlockContainer,
   warnUiContainerMismatchOnce,
 } from "./ui/open_uis";
@@ -90,10 +94,25 @@ export function destroyMachine(
   }
   const usesBlockContainer = definition.uiContainer === "block";
   const uid = getBlockUniqueId(block);
-  // While a UI that is the block's own container is open, that container
-  // shows the machine's items, and the game drops its contents with the block.
-  // Dropping the stored items as well would duplicate them.
-  if (!usesBlockContainer || !didBlockContainerShowItemSlots(uid)) {
+  if (newBlockType === false) {
+    // The game broke the block. If its own container was showing the item
+    // slots, the game dropped them with it, and dropping the stored items as
+    // well would duplicate them.
+    if (!usesBlockContainer || !didBlockContainerShowItemSlots(uid)) {
+      dropItemsStoredInMachine(block, definition);
+    }
+  } else {
+    // The block is replaced below, and whether that drops a block container's
+    // contents is up to the game. So keep what a player just did in an open
+    // UI, and empty the container's copies of the item slots, leaving the
+    // stored items as the only copy.
+    flushItemSlotsFromContainer(block);
+    const container = usesBlockContainer
+      ? block.getComponent("inventory")?.container
+      : undefined;
+    if (container && definition.uiElements) {
+      clearUiElementSlots(container, definition.uiElements);
+    }
     dropItemsStoredInMachine(block, definition);
   }
   removeMachineData(block, connectionType);

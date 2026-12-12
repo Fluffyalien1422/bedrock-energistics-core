@@ -8,11 +8,10 @@
  * both of these.
  */
 
-import { Block, Container, Entity, Player, system } from "@minecraft/server";
+import { Block, Container, Entity, Player } from "@minecraft/server";
 import { UiElementDefinition } from "@/public_api/src";
 import { getUiElementSlots } from "@/public_api/src/ui_internal";
 import { logWarn } from "../log";
-import { isBlockUiLeftOpen } from "./block_ui_recovery";
 import { InternalRegisteredStandaloneUi } from "../standalone_ui_registry";
 
 /**
@@ -184,43 +183,6 @@ export function clearUiElementSlots(
     if (!isUiElementInContainer(element, container)) continue;
     for (const slot of getUiElementSlots(element)) container.setItem(slot);
   }
-}
-
-/**
- * Keys of the machine UIs that were their block's own container and stopped
- * being tracked in the last few ticks because the block was no longer the
- * machine. See {@link didBlockContainerShowItemSlots}.
- */
-const blockUisReleasedByBreak = new Set<string>();
-
-/**
- * Records that a machine UI that was its block's own container stopped being
- * tracked because the block was broken or replaced.
- */
-export function markBlockUiReleasedByBreak(key: string): void {
-  blockUisReleasedByBreak.add(key);
-  // Long enough for the break's handlers to run, whatever order the block
-  // container's close event and the block's onBreak run in.
-  system.runTimeout(() => {
-    blockUisReleasedByBreak.delete(key);
-  }, 2);
-}
-
-/**
- * Whether a machine's block container showed its item slots when the block
- * was broken or replaced: its UI is open, stopped being tracked because of
- * the break, or was left open when the world last stopped (see
- * block_ui_recovery.ts). The game drops a block container's contents with the
- * block, so the item slots' stored items must not be dropped again.
- * @param key The machine block's uid (see getBlockUniqueId).
- */
-export function didBlockContainerShowItemSlots(key: string): boolean {
-  const ui = openMachineUis.get(key);
-  return (
-    (ui !== undefined && !ui.entity) ||
-    blockUisReleasedByBreak.has(key) ||
-    isBlockUiLeftOpen(key)
-  );
 }
 
 /**
