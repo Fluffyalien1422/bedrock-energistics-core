@@ -84,14 +84,14 @@ An entity UI opens vanilla's `small_chest_screen`, but a block container opens v
 
 ## Registering the Machine
 
-Set `description.uiContainer` to `"block"`:
+Set `description.ui.container` to `"block"`:
 
 ```js
 bec.registerMachine({
   description: {
     id: "example:passive_generator",
-    uiContainer: "block",
     ui: {
+      container: "block",
       elements: {
         energyBar: {
           type: "storageBar",
@@ -106,9 +106,9 @@ bec.registerMachine({
 });
 ```
 
-A block entity UI needs `ui`, and can't be used with `entityTypeId`, `defaultEntityNameTag` or `persistentEntity`, since the machine has no entity. {@link registerMachine} throws if they are combined.
+A block entity UI can't be used with `entityTypeId`, `defaultEntityNameTag` or `persistentEntity`, since the machine has no entity. {@link registerMachine} throws if they are combined.
 
-If the registration and the block disagree, a warning is logged to the content log: a machine registered with `uiContainer: "block"` whose block has no container can't open its UI, and a machine block with a container that isn't registered with it opens as a plain container.
+If the registration and the block disagree, a warning is logged to the content log: a machine registered with `ui.container: "block"` whose block has no container can't open its UI, and a machine block with a container that isn't registered with it opens as a plain container.
 
 ## Differences from Entity UIs
 
@@ -127,6 +127,10 @@ const container = block.getComponent("inventory").container;
 ```
 
 Use these slots for items that an [item slot element](machine-ui.md#item-slots) can't store. Unlike an entity UI, a block entity UI doesn't warn about slots that no element uses.
+
+Players can put items in these slots too, for example by shift-clicking items into the container, even in a slot your JSON UI doesn't draw. Don't assume a slot only holds what your add-on put there.
+
+{@link destroyMachine} doesn't drop these slots' contents, since Bedrock Energistics Core can't tell which of them your add-on wants dropped. If they should drop, drop them yourself before calling it.
 
 Item slot elements work the same as in an entity UI: their contents are stored with the block, and dropped by Bedrock Energistics Core when it is broken.
 

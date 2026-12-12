@@ -10,14 +10,16 @@
  * last player closes it (see releaseMachineUi in index.ts). If the world stops
  * while one is open, it is saved holding them. So the open ones are recorded in
  * a world dynamic property, and after a restart each is emptied of its elements
- * once its block is loaded.
+ * once its block is loaded. A UI that stops being tracked while its block is
+ * unloaded can't be emptied either, so it is emptied the same way once the
+ * block loads again.
  */
 
 import { system, world } from "@minecraft/server";
 import { isRegistrationOpen } from "@/public_api/src";
 import { parseBlockUniqueId } from "@/public_api/src/machine_data_internal";
 import { InternalRegisteredMachine } from "../machine_registry";
-import { clearUiElementSlots, openMachineUis } from "./open_uis";
+import { clearBlockUiElementSlots, openMachineUis } from "./open_uis";
 
 const PROPERTY_ID = "fluffyalien_energisticscore:open_block_uis";
 
@@ -28,12 +30,18 @@ const RECOVERY_INTERVAL = 20;
 const openKeys = new Set<string>();
 
 /**
- * Keys of the block UIs recorded as open when the world last stopped, whose
- * blocks haven't been emptied yet.
+ * Keys of the block UIs whose blocks still hold their elements and haven't
+ * been emptied yet: open when the world last stopped, or released while their
+ * block was unloaded.
  */
 const leftOpenKeys = new Set<string>();
 
 let recoveryRunId: number | undefined;
+
+/** Starts looking for the blocks in {@link leftOpenKeys}, if not already. */
+function startRecovery(): void {
+  recoveryRunId ??= system.runInterval(recoverBlockUis, RECOVERY_INTERVAL);
+}
 
 function save(): void {
   const keys = new Set([...openKeys, ...leftOpenKeys]);
@@ -60,6 +68,19 @@ export function recordBlockUiOpened(key: string): void {
 export function recordBlockUiReleased(key: string): void {
   openKeys.delete(key);
   save();
+}
+
+/**
+ * Records that a machine UI that is its block's own container stopped being
+ * tracked while its block was unloaded, so it couldn't be emptied of its
+ * elements. It is emptied once the block loads again.
+ * @param key The machine block's uid (see getBlockUniqueId).
+ */
+export function recordBlockUiLeftOpen(key: string): void {
+  openKeys.delete(key);
+  leftOpenKeys.add(key);
+  save();
+  startRecovery();
 }
 
 /**
@@ -94,7 +115,8 @@ export function markBlockUiReleasedByBreak(key: string): void {
 /**
  * Whether a machine's block container showed its item slots when the game
  * broke the block: its UI is open, stopped being tracked because of the break,
- * or was left open when the world last stopped and hasn't been emptied since.
+ * or was left holding them (see {@link leftOpenKeys}) and hasn't been emptied
+ * since.
  * The game drops those along with the block, so the item slots' stored items
  * must not be dropped again.
  * @param key The machine block's uid (see getBlockUniqueId).
@@ -133,8 +155,7 @@ function recoverBlockUi(key: string): boolean {
     return true;
   }
 
-  const container = block.getComponent("inventory")?.container;
-  if (container) clearUiElementSlots(container, definition.uiElements);
+  clearBlockUiElementSlots(block, definition.uiElements);
   return true;
 }
 
@@ -172,5 +193,5 @@ world.afterEvents.worldLoad.subscribe(() => {
     save();
     return;
   }
-  recoveryRunId = system.runInterval(recoverBlockUis, RECOVERY_INTERVAL);
+  startRecovery();
 });

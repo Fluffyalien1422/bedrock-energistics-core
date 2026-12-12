@@ -1,6 +1,6 @@
 /**
  * A UI is a container: a machine block's own container, for a machine
- * registered with `uiContainer: "block"`; otherwise the container of a backing
+ * registered with `ui.container: "block"`; otherwise the container of a backing
  * entity, either a machine's entity (see machine.ts) or the entity of a
  * standalone UI that a dependent add-on spawns.
  * Each UI element (storage bar, item slot, progress indicator, button, text)
@@ -39,6 +39,7 @@ import {
 import { InternalRegisteredStandaloneUi } from "../standalone_ui_registry";
 import {
   markBlockUiReleasedByBreak,
+  recordBlockUiLeftOpen,
   recordBlockUiOpened,
   recordBlockUiReleased,
 } from "./block_ui_drops";
@@ -47,7 +48,7 @@ import { openMachineUi, updateItemSlots } from "./item_slots";
 import {
   addUiViewer,
   checkUiContainerSize,
-  clearUiElementSlots,
+  clearBlockUiElementSlots,
   closeUiForViewer,
   getMachineUiContainer,
   getUiContainer,
@@ -60,7 +61,7 @@ import {
   peekMachineUiContainer,
   pruneUiViewers,
   UiViewers,
-  warnUiContainerMismatchOnce,
+  warnContainerWithoutBlockUiOnce,
 } from "./open_uis";
 import { handleProgressIndicator } from "./progress_indicators";
 import { handleBarItems } from "./storage_bars";
@@ -519,19 +520,25 @@ function releaseMachineUi(ui: OpenMachineUi): void {
   forgetUi(ui.key);
   if (ui.entity) return;
 
+  if (!ui.block.isValid) {
+    // The block is unloaded, so its container can't be emptied until it loads
+    // again.
+    recordBlockUiLeftOpen(ui.key);
+    return;
+  }
+
   recordBlockUiReleased(ui.key);
-  if (!isMachineUiValid(ui)) {
+  if (ui.block.typeId !== ui.machineId) {
     // The block was broken or replaced, and the game dropped what its
     // container showed.
     markBlockUiReleasedByBreak(ui.key);
     return;
   }
 
-  const container = peekMachineUiContainer(ui);
   const elements = InternalRegisteredMachine.getInternal(
     ui.machineId,
   )?.uiElements;
-  if (container && elements) clearUiElementSlots(container, elements);
+  if (elements) clearBlockUiElementSlots(ui.block, elements);
 }
 
 /**
@@ -631,7 +638,7 @@ world.afterEvents.blockContainerOpened.subscribe(
 
     const definition = InternalRegisteredMachine.forceGetInternal(block.typeId);
     if (definition.uiContainer !== "block") {
-      warnUiContainerMismatchOnce(definition.id, true);
+      warnContainerWithoutBlockUiOnce(definition.id);
       return;
     }
 

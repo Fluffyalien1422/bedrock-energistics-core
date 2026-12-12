@@ -3,7 +3,7 @@
  * one. A standalone UI is the inventory of its entity, which the add-on that
  * registered it spawns. A machine UI is either the inventory of the entity
  * spawned at the machine (see machine.ts), or, for a machine registered with
- * `uiContainer: "block"`, its block's own container from a
+ * `ui.container: "block"`, its block's own container from a
  * `minecraft:block_entity` component. Anything that draws or reads a UI needs
  * both of these.
  */
@@ -132,53 +132,60 @@ export function getUiContainer(entity: Entity): Container | undefined {
   return container;
 }
 
-/**
- * Whether a machine block has its own container, from a `minecraft:block_entity`
- * component.
- * @remarks
- * A machine registered with `uiContainer: "block"` draws its UI into that
- * container, so only a mismatch between the two is checked with this.
- */
-export function hasBlockContainer(block: Block): boolean {
-  return block.getComponent("inventory") !== undefined;
-}
-
 /** The machines that {@link warnUiContainerMismatchOnce} has warned about. */
 const uiContainerMismatchWarned = new Set<string>();
 
 /**
- * Warns, once per machine type, that a machine's `uiContainer` doesn't match
- * its block: registered with `"block"` but without a container, or with a
- * container but registered with `"entity"`.
+ * Warns, once per machine type, that a machine's `ui.container` doesn't match
+ * its block.
  * @remarks
  * The block and the registration both belong to the add-on, so this is its
  * mistake, and the warning is what tells it so.
  */
-export function warnUiContainerMismatchOnce(
-  machineId: string,
-  hasContainer: boolean,
-): void {
+function warnUiContainerMismatchOnce(machineId: string, message: string): void {
   if (uiContainerMismatchWarned.has(machineId)) return;
   uiContainerMismatchWarned.add(machineId);
-  logWarn(
-    hasContainer
-      ? `The machine '${machineId}' has a 'minecraft:block_entity' container, but it isn't registered with 'uiContainer' set to "block", so its container opens as a plain container. Set 'uiContainer' to "block" to use it as the UI, or remove the container.`
-      : `The machine '${machineId}' is registered with 'uiContainer' set to "block", but its block has no 'minecraft:block_entity' container, so its UI can't open. Give the block a container.`,
+  logWarn(message);
+}
+
+/**
+ * Warns, once per machine type, that a machine registered with
+ * `ui.container: "block"` has a block without a container.
+ */
+export function warnBlockUiWithoutContainerOnce(machineId: string): void {
+  warnUiContainerMismatchOnce(
+    machineId,
+    `The machine '${machineId}' is registered with 'ui.container' set to "block", but its block has no 'minecraft:block_entity' container, so its UI can't open. Give the block a container.`,
   );
 }
 
 /**
- * Empties every slot that a UI's elements draw into, leaving the container's
- * other slots alone.
+ * Warns, once per machine type, that a machine's block has a container, but
+ * the machine isn't registered with `ui.container: "block"`.
+ */
+export function warnContainerWithoutBlockUiOnce(machineId: string): void {
+  warnUiContainerMismatchOnce(
+    machineId,
+    `The machine '${machineId}' has a 'minecraft:block_entity' container, but it isn't registered with 'ui.container' set to "block", so its container opens as a plain container. Set 'ui.container' to "block" to use it as the UI, or remove the container.`,
+  );
+}
+
+/**
+ * Empties every slot of a machine block's own container that its UI elements
+ * draw into, leaving the container's other slots alone. Does nothing if the
+ * block has no container.
  * @remarks
  * A machine UI that is its block's own container is emptied this way when the
  * last player closes it: its elements are drawn again the next time it opens,
  * and a slot no element uses belongs to the add-on, which may keep items in it.
  */
-export function clearUiElementSlots(
-  container: Container,
+export function clearBlockUiElementSlots(
+  block: Block,
   elements: Iterable<[string, UiElementDefinition]>,
 ): void {
+  const container = block.getComponent("inventory")?.container;
+  if (!container) return;
+
   for (const [, element] of elements) {
     if (!isUiElementInContainer(element, container)) continue;
     for (const slot of getUiElementSlots(element)) container.setItem(slot);

@@ -75,7 +75,7 @@ export class RegisteredMachine {
 
   /**
    * @returns What holds this machine's UI: an entity, or its block's own
-   * container. See {@link MachineDefinitionDescription.uiContainer}.
+   * container. See {@link MachineUiOptions.container}.
    * @beta
    */
   get uiContainer(): MachineUiContainer {
@@ -227,31 +227,24 @@ export class RegisteredMachine {
 }
 
 /**
- * Checks a machine definition's `uiContainer` against the rest of its
+ * Checks a machine definition's `ui.container` against the rest of its
  * description before it is registered.
  * @param registering What is being registered, for the error, e.g. "machine
  * 'example:pulverizer'".
- * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidArgument} if `uiContainer` isn't valid, or if it is `"block"` and `ui` is missing or an entity option is set.
+ * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidArgument} if `ui.container` isn't valid, or if it is `"block"` and an entity option is set.
  */
 function validateUiContainer(
   description: MachineDefinitionDescription,
   registering: string,
 ): void {
   // A definition from JavaScript can hold anything.
-  const uiContainer: string | undefined = description.uiContainer;
-  if (uiContainer === undefined || uiContainer === "entity") return;
+  const container: string | undefined = description.ui?.container;
+  if (container === undefined || container === "entity") return;
 
-  if (uiContainer !== "block") {
+  if (container !== "block") {
     raisePublic(
       PublicErrorType.InvalidArgument,
-      `Failed to register ${registering}. Expected 'uiContainer' to be "entity" or "block" but got ${JSON.stringify(uiContainer)}.`,
-    );
-  }
-
-  if (!description.ui) {
-    raisePublic(
-      PublicErrorType.InvalidArgument,
-      `Failed to register ${registering}. Its 'uiContainer' is "block", which needs 'ui'.`,
+      `Failed to register ${registering}. Expected 'ui.container' to be "entity" or "block" but got ${JSON.stringify(container)}.`,
     );
   }
 
@@ -261,7 +254,7 @@ function validateUiContainer(
   if (entityOptions.length) {
     raisePublic(
       PublicErrorType.InvalidArgument,
-      `Failed to register ${registering}. Its 'uiContainer' is "block", so it has no entity, but it sets ${entityOptions.map((option) => `'${option}'`).join(", ")}.`,
+      `Failed to register ${registering}. Its 'ui.container' is "block", so it has no entity, but it sets ${entityOptions.map((option) => `'${option}'`).join(", ")}.`,
     );
   }
 }
@@ -273,7 +266,7 @@ function validateUiContainer(
  * `description.ui.elements`, so that TypeScript checks the element IDs used in
  * `updateUi` results and `onButtonPressed`. See {@link UiElementIds}.
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidState} if registration has been closed, or if this package has not been initialized (see {@link init}).
- * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidArgument} if `updateInterval` isn't a positive integer, if a UI element is invalid (two elements use the same slot, a slot index or size isn't valid, or a custom progress indicator has no frames), or if `uiContainer` is `"block"` and `ui` is missing or an entity option (`entityTypeId`, `defaultEntityNameTag` or `persistentEntity`) is set.
+ * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidArgument} if `updateInterval` isn't a positive integer, if a UI element is invalid (two elements use the same slot, a slot index or size isn't valid, or a custom progress indicator has no frames), or if `ui.container` is `"block"` and an entity option (`entityTypeId`, `defaultEntityNameTag` or `persistentEntity`) is set.
  */
 export function registerMachine<
   TElements extends UiElementDefinitions = UiElementDefinitions,
@@ -417,7 +410,7 @@ export function registerMachine<
   const payload: RegisteredMachineData = {
     // definition
     id: definition.description.id,
-    uiContainer: definition.description.uiContainer,
+    uiContainer: definition.description.ui?.container,
     // The payload keeps the old name: it is a wire format.
     entityId: definition.description.entityTypeId,
     defaultEntityNameTag: definition.description.defaultEntityNameTag,

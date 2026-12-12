@@ -4,7 +4,7 @@
  * scoreboards (storage amounts, see data.ts), block dynamic properties (item
  * slot contents), and the UI container: the block's own, from a
  * `minecraft:block_entity` component, for a machine registered with
- * `uiContainer: "block"`, or else an attached entity's. This file keeps those
+ * `ui.container: "block"`, or else an attached entity's. This file keeps those
  * in sync with the block and triggers network rebuilds when the world topology
  * changes.
  */
@@ -31,9 +31,8 @@ import {
 } from "./ui/block_ui_drops";
 import { flushItemSlotsFromContainer } from "./ui/item_slots";
 import {
-  clearUiElementSlots,
-  hasBlockContainer,
-  warnUiContainerMismatchOnce,
+  clearBlockUiElementSlots,
+  warnBlockUiWithoutContainerOnce,
 } from "./ui/open_uis";
 import { Vector3Utils } from "@minecraft/math";
 import {
@@ -107,11 +106,8 @@ export function destroyMachine(
     // UI, and empty the container's copies of the item slots, leaving the
     // stored items as the only copy.
     flushItemSlotsFromContainer(block);
-    const container = usesBlockContainer
-      ? block.getComponent("inventory")?.container
-      : undefined;
-    if (container && definition.uiElements) {
-      clearUiElementSlots(container, definition.uiElements);
+    if (usesBlockContainer && definition.uiElements) {
+      clearBlockUiElementSlots(block, definition.uiElements);
     }
     dropItemsStoredInMachine(block, definition);
   }
@@ -217,8 +213,8 @@ export const machineComponent: BlockCustomComponent = {
     // Opening it doesn't fire this event, but using the block without opening
     // it, such as while sneaking, can.
     if (definition.uiContainer === "block") {
-      if (!hasBlockContainer(e.block)) {
-        warnUiContainerMismatchOnce(definition.id, false);
+      if (!e.block.getComponent("inventory")) {
+        warnBlockUiWithoutContainerOnce(definition.id);
       }
       return;
     }

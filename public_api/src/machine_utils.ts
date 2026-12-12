@@ -20,7 +20,7 @@ import { findEntityAtBlockLocation } from "./misc_internal.js";
  * @beta
  * @remarks
  * Only machines whose UI is an entity's have a machine entity to tag. See
- * {@link MachineDefinitionDescription.uiContainer}.
+ * {@link MachineUiOptions.container}.
  */
 export const MACHINE_ENTITY_NO_UPDATE_UI_TAG =
   "fluffyalien_energisticscore:no_update_ui";
@@ -83,6 +83,12 @@ export async function removeMachineData(
  * @beta
  * @remarks
  * This will destroy the block and remove the machine entity, if it has one. If you only want to remove data, use {@link removeMachineData} instead.
+ *
+ * The items dropped are the ones stored in item slot elements. For a machine
+ * whose UI is its block's own container (see
+ * {@link MachineUiOptions.container}), the container's slots that no UI
+ * element uses aren't dropped, since Bedrock Energistics Core can't tell which
+ * of them should be. Drop their contents yourself first if they should drop.
  * @param loc The machine block location.
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.NotFound} if there is no block at the given location.
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.NotRegistered} if the block is not registered as a machine.
@@ -102,7 +108,7 @@ export async function destroyMachine(loc: DimensionLocation): Promise<void> {
  * @remarks
  * A machine whose UI is its block's own container has no machine entity, so
  * this returns `undefined` for it. See
- * {@link MachineDefinitionDescription.uiContainer}.
+ * {@link MachineUiOptions.container}.
  * @param block The machine.
  * @returns The machine entity, or `undefined` if it doesn't exist.
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.NotRegistered} if the machine does not exist in the registry.
@@ -122,7 +128,7 @@ export async function getMachineEntity(
  * @param block The machine.
  * @returns The new entity or the one that was already there.
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.NotRegistered} if the machine does not exist in the registry.
- * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidArgument} if the machine's UI is its block's own container, so it has no entity. See {@link MachineDefinitionDescription.uiContainer}.
+ * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidArgument} if the machine's UI is its block's own container, so it has no entity. See {@link MachineUiOptions.container}.
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidState} if this package has not been initialized (see {@link init}).
  */
 export async function spawnMachineEntity(block: Block): Promise<Entity> {
@@ -134,7 +140,7 @@ export async function spawnMachineEntity(block: Block): Promise<Entity> {
   if (definition.uiContainer === "block") {
     raisePublic(
       PublicErrorType.InvalidArgument,
-      `Failed to spawn the machine entity of '${block.typeId}'. Its UI is its block's own container ('uiContainer' is "block"), so it has no entity.`,
+      `Failed to spawn the machine entity of '${block.typeId}'. Its UI is its block's own container ('ui.container' is "block"), so it has no entity.`,
     );
   }
 
