@@ -45,7 +45,7 @@ export interface UiStorageBarElementUpdateOptions {
  * Options for defining a storage bar UI element.
  * @remarks
  * A storage bar element takes up 4 slots in an inventory,
- * so ensure that the machine entity's inventory is properly sized.
+ * so ensure that the machine's UI container is properly sized.
  * @beta
  */
 export interface UiStorageBarElementDefinition {
@@ -82,8 +82,11 @@ export interface UiStorageBarElementDefinition {
  * actually needs, so that a player cannot put something in a slot that won't
  * survive being stored.
  *
- * If a slot has to accept any item at all, use a persistent entity and access
- * its container directly instead of using an item slot element.
+ * If a slot has to accept any item at all, keep it in a container you access
+ * directly instead of using an item slot element: a persistent entity's, or,
+ * for a machine whose UI is its block's own container (see
+ * {@link MachineDefinitionDescription.uiContainer}), a slot of that container
+ * that no element uses.
  * @beta
  */
 export interface UiItemSlotElementDefinition {
@@ -421,6 +424,13 @@ export interface BaseUpdateUiHandlerRes<
 // -- description --
 
 /**
+ * What holds a machine's UI.
+ * @beta
+ * @see {@link MachineDefinitionDescription.uiContainer}.
+ */
+export type MachineUiContainer = "entity" | "block";
+
+/**
  * Describes the core attributes of a machine.
  * @beta
  * @template TElements The UI's element definitions, inferred from
@@ -435,14 +445,36 @@ export interface MachineDefinitionDescription<
    */
   id: string;
   /**
+   * What holds the machine's UI: an entity spawned for it (`"entity"`), or
+   * the block's own container (`"block"`).
+   * @beta
+   * @remarks
+   * `"block"` needs Minecraft 26.70 or later, and a machine block (format
+   * version 1.26.20 or later) with a `minecraft:block_entity` component that
+   * has a container. It also needs {@link MachineDefinitionDescription.ui},
+   * and can't be used with {@link MachineDefinitionDescription.entityTypeId},
+   * {@link MachineDefinitionDescription.defaultEntityNameTag} or
+   * {@link MachineDefinitionDescription.persistentEntity}, since the machine
+   * has no entity. See
+   * [Block Entity UIs](https://fluffyalien1422.github.io/bedrock-energistics-core/api/documents/Guides.Block_Entity_UIs.html).
+   * @default "entity"
+   */
+  uiContainer?: MachineUiContainer;
+  /**
    * The type ID of the machine entity, such as `"example:pulverizer_entity"`.
    * Defaults to the value of `id`.
    * @beta
+   * @remarks
+   * Only for machines whose UI is an entity's. See
+   * {@link MachineDefinitionDescription.uiContainer}.
    */
   entityTypeId?: string;
   /**
    * The name tag to give the machine entity when spawned. Defaults to the value of `id`.
    * @beta
+   * @remarks
+   * Only for machines whose UI is an entity's. See
+   * {@link MachineDefinitionDescription.uiContainer}.
    */
   defaultEntityNameTag?: string;
   /**
@@ -450,6 +482,9 @@ export interface MachineDefinitionDescription<
    * @beta
    * @remarks
    * See [Persistent Entities](https://fluffyalien1422.github.io/bedrock-energistics-core/api/documents/Guides.Persistent_Entities.html).
+   *
+   * Only for machines whose UI is an entity's. See
+   * {@link MachineDefinitionDescription.uiContainer}.
    */
   persistentEntity?: boolean;
   /**
@@ -462,7 +497,7 @@ export interface MachineDefinitionDescription<
    * UI options for the machine.
    * @beta
    * @remarks
-   * If this is `undefined`, then Bedrock Energistics Core will skip UI handling for this machine entity.
+   * If this is `undefined`, then Bedrock Energistics Core will skip UI handling for this machine.
    */
   ui?: UiOptions<TElements>;
   /**
@@ -535,8 +570,11 @@ export interface MachineOnButtonPressedEventArg<
   /**
    * The ID of the machine entity (its `Entity.id`, for `world.getEntity`).
    * @beta
+   * @remarks
+   * `undefined` if the machine's UI is its block's own container, since the
+   * machine has no entity. See {@link MachineDefinitionDescription.uiContainer}.
    */
-  entityId: string;
+  entityId?: string;
   /**
    * The ID of the button element.
    * @beta
@@ -659,8 +697,11 @@ export interface MachineUpdateUiHandlerArg extends MachineCallbackArg {
    * The ID of the machine entity whose UI is being updated (its `Entity.id`,
    * for `world.getEntity`).
    * @beta
+   * @remarks
+   * `undefined` if the machine's UI is its block's own container, since the
+   * machine has no entity. See {@link MachineDefinitionDescription.uiContainer}.
    */
-  entityId: string;
+  entityId?: string;
 }
 
 /**

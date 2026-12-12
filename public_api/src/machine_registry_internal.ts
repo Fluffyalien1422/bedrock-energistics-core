@@ -1,5 +1,6 @@
 import { DimensionLocation } from "@minecraft/server";
 import {
+  MachineUiContainer,
   NetworkStorageTypeData,
   UiElementDefinition,
 } from "./machine_registry_types.js";
@@ -18,6 +19,7 @@ import { NetworkDataPayload } from "./network_internal.js";
 export interface RegisteredMachineData {
   // definition
   id: string;
+  uiContainer?: MachineUiContainer;
   entityId?: string;
   defaultEntityNameTag?: string;
   persistentEntity?: boolean;
@@ -52,7 +54,8 @@ export interface IpcReceiveHandlerPayload extends IpcMachineCallbackArg {
  */
 export interface IpcOnButtonPressedPayload extends IpcMachineCallbackArg {
   playerId: string;
-  entityId: string;
+  /** Left out for a UI that is the block's own container. */
+  entityId?: string;
   elementId: string;
 }
 
@@ -68,7 +71,8 @@ export interface IpcNetworkStatsEventArg extends IpcMachineCallbackArg {
  * @internal
  */
 export interface IpcMachineUpdateUiHandlerArg extends IpcMachineCallbackArg {
-  entityId: string;
+  /** Left out for a UI that is the block's own container. */
+  entityId?: string;
 }
 
 /**

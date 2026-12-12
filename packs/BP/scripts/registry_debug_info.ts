@@ -64,11 +64,21 @@ function describeMachine(
     onStorageSet: data.onStorageSetEvent,
   };
 
+  // A machine whose UI is its block's own container has no entity, so the
+  // entity options' defaults would only mislead.
+  const entity =
+    machine.uiContainer === "entity"
+      ? {
+          entityTypeId: machine.entityTypeId,
+          defaultEntityNameTag: machine.defaultEntityNameTag,
+          persistentEntity: machine.persistentEntity,
+        }
+      : {};
+
   return {
     id: machine.id,
-    entityTypeId: machine.entityTypeId,
-    defaultEntityNameTag: machine.defaultEntityNameTag,
-    persistentEntity: machine.persistentEntity,
+    uiContainer: machine.uiContainer,
+    ...entity,
     maxStorage: machine.maxStorage,
     updateInterval: machine.updateInterval,
     ipcEvents,

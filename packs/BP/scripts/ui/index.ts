@@ -1,6 +1,8 @@
 /**
- * A UI is the container of its backing entity: a machine's entity (see
- * machine.ts), or the entity of a standalone UI that a dependent add-on spawns.
+ * A UI is a container: a machine block's own container, for a machine
+ * registered with `uiContainer: "block"`; otherwise the container of a backing
+ * entity, either a machine's entity (see machine.ts) or the entity of a
+ * standalone UI that a dependent add-on spawns.
  * Each UI element (storage bar, item slot, progress indicator, button, text)
  * occupies one or more container slots and is (re)rendered from the current
  * state on every UI update. Filler slots hold tagged "UI items" so real items placed by
@@ -12,8 +14,14 @@
  * reconciled synchronously rather than drawn, for the reasons in item_slots.ts.
  */
 
-import { Vector3Utils } from "@minecraft/math";
-import { Container, Entity, Player, system, world } from "@minecraft/server";
+import {
+  Block,
+  Container,
+  Entity,
+  Player,
+  system,
+  world,
+} from "@minecraft/server";
 import {
   BaseUpdateUiHandlerRes,
   MACHINE_ENTITY_NO_UPDATE_UI_TAG,
@@ -22,27 +30,37 @@ import {
   UiTextElementUpdateOptions,
 } from "@/public_api/src";
 import { getMachineEntityBlockUniqueId } from "@/public_api/src/machine_data_internal";
-import { UI_EMPTY_SLOT_ITEM_ID } from "../data";
+import { getBlockUniqueId, UI_EMPTY_SLOT_ITEM_ID } from "../data";
 import { logWarn, raise } from "../log";
 import {
   getMachineIdFromEntityId,
   InternalRegisteredMachine,
 } from "../machine_registry";
 import { InternalRegisteredStandaloneUi } from "../standalone_ui_registry";
+import {
+  recordBlockUiOpened,
+  recordBlockUiReleased,
+} from "./block_ui_recovery";
 import { checkButtonPress, forgetDrawnButtons, handleButton } from "./buttons";
 import { openMachineUi, updateItemSlots } from "./item_slots";
 import {
   addUiViewer,
   checkUiContainerSize,
+  clearUiElementSlots,
   closeUiForViewer,
+  getMachineUiContainer,
   getUiContainer,
+  isMachineUiValid,
   isUiElementInContainer,
+  markBlockUiReleasedByBreak,
   OpenMachineUi,
   OpenStandaloneUi,
   openMachineUis,
   openStandaloneUis,
+  peekMachineUiContainer,
   pruneUiViewers,
   UiViewers,
+  warnUiContainerMismatchOnce,
 } from "./open_uis";
 import { handleProgressIndicator } from "./progress_indicators";
 import { handleBarItems } from "./storage_bars";
@@ -58,48 +76,66 @@ export { showItemSlotChange, flushItemSlotsFromContainer } from "./item_slots";
  */
 const ITEM_SLOT_SYNC_INTERVAL = 4;
 
-/**
- * Ids of the entities whose UI is currently being redrawn.
- * @see {@link redrawUi}
- */
-const entitiesUpdatingUi = new Set<string>();
+// Per-UI state below is keyed by a UI key: a standalone UI's entity id, or a
+// machine UI's key (see OpenMachineUi).
 
 /**
- * Ids of the entities whose UI should be redrawn as soon as possible, whatever
- * its interval: a button was pressed (see {@link redrawAfterPress}), or a
- * redraw was asked for while another was still in progress.
+ * Keys of the UIs currently being redrawn.
+ * @see {@link redrawUi}
+ */
+const redrawingUis = new Set<string>();
+
+/**
+ * Keys of the UIs that should be redrawn as soon as possible, whatever their
+ * interval: a button was pressed (see {@link redrawAfterPress}), or a redraw
+ * was asked for while another was still in progress.
  */
 const redrawRequests = new Set<string>();
 
 /**
- * Ids of the entities whose UI has failed to update since it was opened.
+ * Keys of the UIs that have failed to update since they were opened.
  * @see {@link logUiErrorOnce}
  */
-const failedUiEntities = new Set<string>();
+const failedUis = new Set<string>();
 
 /**
- * Logs an error from updating an entity's UI, the first time one happens
- * since the UI was opened.
+ * Logs an error from updating a UI, the first time one happens since the UI
+ * was opened.
  * @remarks
  * A UI is updated every few ticks, so an error that doesn't go away would
  * otherwise fill the content log.
+ * @param uiName Names the UI in the warning, e.g. "the machine
+ * 'example:pulverizer'".
  */
-function logUiErrorOnce(entity: Entity, error: unknown): void {
-  if (failedUiEntities.has(entity.id)) return;
-  failedUiEntities.add(entity.id);
-  logWarn(
-    `Failed to update the UI of the entity '${entity.isValid ? entity.typeId : entity.id}': ${String(error)}`,
-  );
+function logUiErrorOnce(uiKey: string, uiName: string, error: unknown): void {
+  if (failedUis.has(uiKey)) return;
+  failedUis.add(uiKey);
+  logWarn(`Failed to update the UI of ${uiName}: ${String(error)}`);
 }
 
 /**
- * Forgets everything kept about an entity's UI. Call this when the UI opens or
- * stops being tracked.
+ * Names a standalone UI's entity in warnings. Its type can't be read once the
+ * entity is no longer valid, so its id is used then.
  */
-function forgetUi(entityId: string): void {
-  forgetDrawnButtons(entityId);
-  redrawRequests.delete(entityId);
-  failedUiEntities.delete(entityId);
+function standaloneUiName(entity: Entity): string {
+  return `the entity '${entity.isValid ? entity.typeId : entity.id}'`;
+}
+
+/**
+ * Names a machine UI in warnings.
+ */
+function machineUiName(ui: OpenMachineUi): string {
+  return `the machine '${ui.machineId}'`;
+}
+
+/**
+ * Forgets everything kept about a UI. Call this when the UI opens or stops
+ * being tracked.
+ */
+function forgetUi(uiKey: string): void {
+  forgetDrawnButtons(uiKey);
+  redrawRequests.delete(uiKey);
+  failedUis.delete(uiKey);
 }
 
 /**
@@ -110,8 +146,8 @@ function isRedrawDue(updateInterval: number): boolean {
 }
 
 /**
- * Starts redrawing an entity's UI. If a redraw is already in progress, the UI
- * is redrawn again on the first tick after it finishes instead.
+ * Starts redrawing a UI. If a redraw is already in progress, the UI is redrawn
+ * again on the first tick after it finishes instead.
  * @remarks
  * A render awaits an `updateUi` handler over IPC, which can span several
  * ticks, so a redraw can be asked for before the previous one has finished.
@@ -126,21 +162,24 @@ function isRedrawDue(updateInterval: number): boolean {
  * An error, such as an `updateUi` handler timing out, is logged with
  * {@link logUiErrorOnce}.
  */
-function redrawUi(entity: Entity, render: () => Promise<void>): void {
-  const entityId = entity.id;
-  if (entitiesUpdatingUi.has(entityId)) {
-    redrawRequests.add(entityId);
+function redrawUi(
+  uiKey: string,
+  uiName: string,
+  render: () => Promise<void>,
+): void {
+  if (redrawingUis.has(uiKey)) {
+    redrawRequests.add(uiKey);
     return;
   }
 
-  entitiesUpdatingUi.add(entityId);
+  redrawingUis.add(uiKey);
   void (async (): Promise<void> => {
     try {
       await render();
     } catch (e) {
-      logUiErrorOnce(entity, e);
+      logUiErrorOnce(uiKey, uiName, e);
     } finally {
-      entitiesUpdatingUi.delete(entityId);
+      redrawingUis.delete(uiKey);
     }
   })();
 }
@@ -158,7 +197,7 @@ function redrawUi(entity: Entity, render: () => Promise<void>): void {
  * a closed UI isn't left with a redraw request.
  */
 function redrawAfterPress(
-  entityId: string,
+  uiKey: string,
   event: Promise<unknown>,
   isStillOpen: () => boolean,
 ): void {
@@ -169,7 +208,7 @@ function redrawAfterPress(
       // is over.
     })
     .finally(() => {
-      if (isStillOpen()) redrawRequests.add(entityId);
+      if (isStillOpen()) redrawRequests.add(uiKey);
     });
 }
 
@@ -212,7 +251,7 @@ function toTextUpdateOptions(
  */
 function drawSharedElement(
   inventory: Container,
-  entity: Entity,
+  uiKey: string,
   viewers: UiViewers,
   id: string,
   element: UiElementDefinition,
@@ -239,7 +278,7 @@ function drawSharedElement(
       const options = updates?.buttons?.[id];
       handleButton(
         inventory,
-        entity.id,
+        uiKey,
         element.index,
         viewers,
         elementDescription,
@@ -277,30 +316,25 @@ function drawSharedElement(
 
 /**
  * Checks every button of a UI for a press.
+ * @param inventory The UI's container. Not read through getUiContainer or
+ * getMachineUiContainer: this runs every tick, and the redraw already warns
+ * about a UI with no container.
  */
 function checkButtonPresses(
-  entity: Entity,
+  uiKey: string,
+  inventory: Container | undefined,
   viewers: UiViewers,
   elements: Iterable<[string, UiElementDefinition]>,
   onPress: (elementId: string, presser: Player) => void,
 ): void {
-  // Not getUiContainer: this runs every tick, and the redraw already warns
-  // about an entity with no container.
-  const inventory = entity.getComponent("inventory")?.container;
   if (!inventory) return;
 
   for (const [id, element] of elements) {
     if (element.type !== "button") continue;
     if (!isUiElementInContainer(element, inventory)) continue;
-    checkButtonPress(
-      inventory,
-      entity.id,
-      element.index,
-      viewers,
-      (presser) => {
-        onPress(id, presser);
-      },
-    );
+    checkButtonPress(inventory, uiKey, element.index, viewers, (presser) => {
+      onPress(id, presser);
+    });
   }
 }
 
@@ -312,23 +346,20 @@ function onMachineButtonPressed(
   presser: Player,
   elementId: string,
 ): void {
-  const { entity } = ui;
   if (!definition.hasCallback("onButtonPressed")) {
-    redrawRequests.add(entity.id);
+    redrawRequests.add(ui.key);
     return;
   }
 
   redrawAfterPress(
-    entity.id,
+    ui.key,
     definition.callOnButtonPressedEvent(
-      { ...Vector3Utils.floor(entity.location), dimension: entity.dimension },
-      entity.id,
+      { ...ui.block.location, dimension: ui.block.dimension },
+      ui.entity?.id,
       presser.id,
       elementId,
     ),
-    () =>
-      entity.isValid &&
-      openMachineUis.get(getMachineEntityBlockUniqueId(entity)) === ui,
+    () => isMachineUiValid(ui) && openMachineUis.get(ui.key) === ui,
   );
 }
 
@@ -339,7 +370,8 @@ function checkMachineButtonPresses(
   if (!definition.uiElements) return;
 
   checkButtonPresses(
-    ui.entity,
+    ui.key,
+    peekMachineUiContainer(ui),
     ui.viewers,
     definition.uiElements,
     (elementId, presser) => {
@@ -350,12 +382,12 @@ function checkMachineButtonPresses(
 
 /**
  * Redraws a machine's storage bars, progress indicators, buttons and text into
- * its entity container. Calls the machine's optional `updateUi` handler (over
- * IPC) for dynamic per-element options, then dispatches each configured
- * element to its handler.
+ * its UI container. Calls the machine's optional `updateUi` handler (over IPC)
+ * for dynamic per-element options, then dispatches each configured element to
+ * its handler.
  * @remarks
- * Start this with {@link redrawUi}, so that concurrent redraws of the same
- * entity are prevented.
+ * Start this with {@link redrawUi}, so that concurrent redraws of the same UI
+ * are prevented.
  *
  * Item slots are not drawn here; {@link updateItemSlots} handles them
  * synchronously, off the `updateUi` await.
@@ -364,38 +396,34 @@ async function renderMachineUi(
   definition: InternalRegisteredMachine,
   ui: OpenMachineUi,
 ): Promise<void> {
-  const { entity, viewers } = ui;
+  const { block, viewers } = ui;
 
-  if (entity.hasTag(MACHINE_ENTITY_NO_UPDATE_UI_TAG)) {
+  if (ui.entity?.hasTag(MACHINE_ENTITY_NO_UPDATE_UI_TAG)) {
     return;
   }
 
   if (!definition.uiElements) {
     raise(
-      `Failed to update UI for entity '${entity.typeId}' (machine: '${definition.id}'). It does not have 'description.ui' defined.`,
+      `Failed to update UI for the machine '${definition.id}'. It does not have 'description.ui' defined.`,
     );
   }
 
-  const block = entity.dimension.getBlock(entity.location);
-  if (block?.typeId !== definition.id) {
+  if (!isMachineUiValid(ui)) {
     raise(
-      `Failed to update UI for entity '${entity.typeId}' (machine: '${definition.id}'). The machine block does not exist or is not the expected block type.`,
+      `Failed to update UI for the machine '${definition.id}'. The machine block does not exist or is not the expected block type, or its entity no longer exists.`,
     );
   }
 
   const updateUiResult = definition.hasCallback("updateUi")
-    ? await definition.invokeUpdateUiHandler(block, entity.id)
+    ? await definition.invokeUpdateUiHandler(block, ui.entity?.id)
     : null;
 
   // The UI may have closed, or been opened again, while updateUi ran.
-  if (
-    !entity.isValid ||
-    openMachineUis.get(getMachineEntityBlockUniqueId(entity)) !== ui
-  ) {
+  if (!isMachineUiValid(ui) || openMachineUis.get(ui.key) !== ui) {
     return;
   }
 
-  const inventory = getUiContainer(entity);
+  const inventory = getMachineUiContainer(ui);
   if (!inventory) return;
 
   for (const [id, options] of definition.uiElements) {
@@ -406,7 +434,7 @@ async function renderMachineUi(
     if (options.type !== "storageBar") {
       drawSharedElement(
         inventory,
-        entity,
+        ui.key,
         viewers,
         id,
         options,
@@ -435,11 +463,107 @@ async function renderMachineUi(
   }
 }
 
-// A machine's UI is its entity's container. Track who has it open so the
-// interval below can keep the UI up to date, and stop tracking once the last of
-// them closes it. The Minecraft engine-side filters ensure the callbacks only
-// run for machine entities opened by a player, avoiding per-event checks in
-// script.
+/**
+ * Records that a player has opened a machine's UI, and draws it if nobody else
+ * already has it open.
+ * @param entity The entity whose container is the UI, or `undefined` if the UI
+ * is the block's own container.
+ */
+function onMachineUiOpened(
+  definition: InternalRegisteredMachine,
+  block: Block,
+  entity: Entity | undefined,
+  container: Container | undefined,
+  player: Player,
+): void {
+  if (container && definition.uiElements) {
+    checkUiContainerSize(
+      entity
+        ? { kind: "entity", typeId: entity.typeId }
+        : { kind: "block", typeId: block.typeId },
+      container,
+      definition.uiElements,
+      // A persistent entity's container and a block's own keep their items,
+      // so the add-on may keep its own in slots no element uses.
+      !!entity && !definition.persistentEntity,
+      `the machine '${definition.id}'`,
+    );
+  }
+
+  const { ui, isFirstViewer } = openMachineUi(
+    block,
+    definition.id,
+    entity,
+    player,
+  );
+  // Someone else already has the UI open, so it is already drawn.
+  if (!isFirstViewer) return;
+
+  if (!entity) recordBlockUiOpened(ui.key);
+  forgetUi(ui.key);
+  redrawUi(ui.key, machineUiName(ui), () => renderMachineUi(definition, ui));
+}
+
+/**
+ * Stops tracking a machine UI. If the UI is the block's own container, also
+ * empties the slots its elements draw into, so that a machine nobody has open
+ * doesn't hold them: breaking it drops nothing extra, and the next time it
+ * opens, its item slots are seeded from the block. Its other slots belong to
+ * the add-on and keep their items.
+ * @remarks
+ * Call this after syncing the UI's item slots back to the block one last time,
+ * where that is still possible.
+ */
+function releaseMachineUi(ui: OpenMachineUi): void {
+  openMachineUis.delete(ui.key);
+  forgetUi(ui.key);
+  if (ui.entity) return;
+
+  recordBlockUiReleased(ui.key);
+  if (!isMachineUiValid(ui)) {
+    // The block was broken or replaced, and the game dropped what its
+    // container showed.
+    markBlockUiReleasedByBreak(ui.key);
+    return;
+  }
+
+  const container = peekMachineUiContainer(ui);
+  const elements = InternalRegisteredMachine.getInternal(
+    ui.machineId,
+  )?.uiElements;
+  if (container && elements) clearUiElementSlots(container, elements);
+}
+
+/**
+ * Records that a player has closed a machine's UI, and stops tracking it if
+ * they were the last to have it open.
+ */
+function onMachineUiClosed(
+  ui: OpenMachineUi,
+  closer: Entity | undefined,
+): void {
+  // Capture anything done right before closing: an item slot change
+  // (otherwise only synced back to the block during an update) or a button
+  // press (otherwise only checked on the next tick).
+  if (isMachineUiValid(ui) && pruneUiViewers(ui.viewers)) {
+    updateItemSlots(ui, false);
+    checkMachineButtonPresses(
+      InternalRegisteredMachine.forceGetInternal(ui.machineId),
+      ui,
+    );
+  }
+
+  // Other players may still have it open.
+  if (!closeUiForViewer(ui.viewers, closer)) return;
+
+  releaseMachineUi(ui);
+}
+
+// A machine's UI is the container of its entity, or of its block if the block
+// has one. Track who has it open so the interval below can keep the UI up to
+// date, and stop tracking once the last of them closes it. The Minecraft
+// engine-side filters ensure the callbacks only run for machine entities or
+// blocks opened by a player, avoiding per-event checks in script.
 world.afterEvents.entityContainerOpened.subscribe(
   (e) => {
     const entity = e.entity;
@@ -452,24 +576,20 @@ world.afterEvents.entityContainerOpened.subscribe(
       );
     }
 
-    const definition = InternalRegisteredMachine.forceGetInternal(machineId);
-    const container = getUiContainer(entity);
-    if (container && definition.uiElements) {
-      checkUiContainerSize(
-        entity,
-        container,
-        definition.uiElements,
-        !definition.persistentEntity,
-        `the machine '${definition.id}'`,
+    const block = entity.dimension.getBlock(entity.location);
+    if (!block) {
+      raise(
+        `Failed to open the UI of the entity '${entity.typeId}' (machine: '${machineId}'). The block at its location is not loaded.`,
       );
     }
 
-    const { ui, isFirstViewer } = openMachineUi(entity, player);
-    // Someone else already has the UI open, so it is already drawn.
-    if (!isFirstViewer) return;
-
-    forgetUi(entity.id);
-    redrawUi(entity, () => renderMachineUi(definition, ui));
+    onMachineUiOpened(
+      InternalRegisteredMachine.forceGetInternal(machineId),
+      block,
+      entity,
+      getUiContainer(entity),
+      player,
+    );
   },
   {
     entityFilter: {
@@ -492,30 +612,10 @@ world.afterEvents.entityContainerClosed.subscribe(
     // gone, and there is no longer a container to sync back from anyway.
     if (!entity.isValid) return;
 
-    const uid = getMachineEntityBlockUniqueId(entity);
-    const ui = openMachineUis.get(uid);
-    if (ui?.entity.id !== entity.id) return;
+    const ui = openMachineUis.get(getMachineEntityBlockUniqueId(entity));
+    if (ui?.entity?.id !== entity.id) return;
 
-    // Capture anything done right before closing: an item slot change
-    // (otherwise only synced back to the block during an update) or a button
-    // press (otherwise only checked on the next tick).
-    if (pruneUiViewers(ui.viewers)) {
-      updateItemSlots(entity, ui.viewers, false);
-
-      const machineId = getMachineIdFromEntityId(entity.typeId);
-      if (machineId) {
-        checkMachineButtonPresses(
-          InternalRegisteredMachine.forceGetInternal(machineId),
-          ui,
-        );
-      }
-    }
-
-    // Other players may still have it open.
-    if (!closeUiForViewer(ui.viewers, e.closeSource.entity)) return;
-
-    openMachineUis.delete(uid);
-    forgetUi(entity.id);
+    onMachineUiClosed(ui, e.closeSource.entity);
   },
   {
     entityFilter: {
@@ -524,43 +624,85 @@ world.afterEvents.entityContainerClosed.subscribe(
   },
 );
 
+world.afterEvents.blockContainerOpened.subscribe(
+  (e) => {
+    const block = e.block;
+    const player = e.openSource.entity as Player;
+
+    const definition = InternalRegisteredMachine.forceGetInternal(block.typeId);
+    if (definition.uiContainer !== "block") {
+      warnUiContainerMismatchOnce(definition.id, true);
+      return;
+    }
+
+    onMachineUiOpened(
+      definition,
+      block,
+      undefined,
+      block.getComponent("inventory")?.container,
+      player,
+    );
+  },
+  {
+    blockFilter: {
+      includeTags: ["fluffyalien_energisticscore:machine"],
+    },
+    accessSourceFilter: {
+      entityFilter: { type: "minecraft:player" },
+    },
+  },
+);
+
+// Not filtered by tag: when a machine is broken with its UI open, this fires
+// for the block that replaced it.
+world.afterEvents.blockContainerClosed.subscribe((e) => {
+  const ui = openMachineUis.get(getBlockUniqueId(e.block));
+  if (!ui || ui.entity) return;
+
+  onMachineUiClosed(ui, e.closeSource.entity);
+});
+
 function tickMachineUis(): void {
-  for (const [uid, ui] of openMachineUis) {
-    tickUiSafely(ui.entity, () => {
-      tickMachineUi(uid, ui);
+  for (const ui of openMachineUis.values()) {
+    tickUiSafely(ui.key, machineUiName(ui), () => {
+      tickMachineUi(ui);
     });
   }
 }
 
-function tickMachineUi(uid: string, ui: OpenMachineUi): void {
-  const { entity, viewers } = ui;
-
-  // entityContainerClosed handles the common case, but the entity may despawn
-  // (non-persistent machines) or the players may leave while the UI is open, so
-  // drop any stale entries here as well.
+function tickMachineUi(ui: OpenMachineUi): void {
+  // The close events handle the common case, but the entity may despawn
+  // (non-persistent machines), the block may be broken or replaced, or the
+  // players may leave while the UI is open, so drop any stale entries here as
+  // well.
   if (
-    !entity.isValid ||
-    !pruneUiViewers(viewers) ||
-    entity.hasTag(MACHINE_ENTITY_NO_UPDATE_UI_TAG)
+    !isMachineUiValid(ui) ||
+    ui.entity?.hasTag(MACHINE_ENTITY_NO_UPDATE_UI_TAG)
   ) {
-    openMachineUis.delete(uid);
-    forgetUi(entity.id);
+    releaseMachineUi(ui);
     return;
   }
 
-  const machineId = getMachineIdFromEntityId(entity.typeId)!;
-  const definition = InternalRegisteredMachine.forceGetInternal(machineId);
+  if (!pruneUiViewers(ui.viewers)) {
+    // Its last viewers left without closing it, e.g. by leaving the game.
+    // Keep what they did before releasing it.
+    updateItemSlots(ui, false);
+    releaseMachineUi(ui);
+    return;
+  }
+
+  const definition = InternalRegisteredMachine.forceGetInternal(ui.machineId);
 
   checkMachineButtonPresses(definition, ui);
 
   if (system.currentTick % ITEM_SLOT_SYNC_INTERVAL === 0) {
-    updateItemSlots(entity, viewers, false);
+    updateItemSlots(ui, false);
   }
 
-  const requested = redrawRequests.delete(entity.id);
+  const requested = redrawRequests.delete(ui.key);
   if (!requested && !isRedrawDue(definition.updateInterval)) return;
 
-  redrawUi(entity, () => renderMachineUi(definition, ui));
+  redrawUi(ui.key, machineUiName(ui), () => renderMachineUi(definition, ui));
 }
 
 // -- standalone UIs --
@@ -585,7 +727,8 @@ function onStandaloneButtonPressed(
 
 function checkStandaloneButtonPresses(session: OpenStandaloneUi): void {
   checkButtonPresses(
-    session.entity,
+    session.entity.id,
+    session.entity.getComponent("inventory")?.container,
     session.viewers,
     session.definition.uiElements,
     (elementId, presser) => {
@@ -628,7 +771,7 @@ async function renderStandaloneUi(session: OpenStandaloneUi): Promise<void> {
     // Storage bars and item slots are rejected at registration.
     drawSharedElement(
       inventory,
-      entity,
+      entity.id,
       viewers,
       id,
       options,
@@ -666,7 +809,7 @@ world.afterEvents.entityContainerOpened.subscribe(
     const container = getUiContainer(entity);
     if (container) {
       checkUiContainerSize(
-        entity,
+        { kind: "entity", typeId: entity.typeId },
         container,
         definition.uiElements,
         true,
@@ -682,7 +825,9 @@ world.afterEvents.entityContainerOpened.subscribe(
     openStandaloneUis.set(entity.id, newSession);
     forgetUi(entity.id);
 
-    redrawUi(entity, () => renderStandaloneUi(newSession));
+    redrawUi(entity.id, standaloneUiName(entity), () =>
+      renderStandaloneUi(newSession),
+    );
   },
   {
     accessSourceFilter: {
@@ -711,7 +856,7 @@ world.afterEvents.entityContainerClosed.subscribe((e) => {
 
 function tickStandaloneUis(): void {
   for (const [entityId, session] of openStandaloneUis) {
-    tickUiSafely(session.entity, () => {
+    tickUiSafely(entityId, standaloneUiName(session.entity), () => {
       tickStandaloneUi(entityId, session);
     });
   }
@@ -733,7 +878,9 @@ function tickStandaloneUi(entityId: string, session: OpenStandaloneUi): void {
   const requested = redrawRequests.delete(entityId);
   if (!requested && !isRedrawDue(definition.updateInterval)) return;
 
-  redrawUi(entity, () => renderStandaloneUi(session));
+  redrawUi(entityId, standaloneUiName(entity), () =>
+    renderStandaloneUi(session),
+  );
 }
 
 // -- end standalone UIs --
@@ -745,11 +892,11 @@ function tickStandaloneUi(entityId: string, session: OpenStandaloneUi): void {
  * Every open UI is ticked from one interval callback, so an error escaping one
  * UI's tick would stop every UI after it from updating that tick too.
  */
-function tickUiSafely(entity: Entity, tick: () => void): void {
+function tickUiSafely(uiKey: string, uiName: string, tick: () => void): void {
   try {
     tick();
   } catch (e) {
-    logUiErrorOnce(entity, e);
+    logUiErrorOnce(uiKey, uiName, e);
   }
 }
 

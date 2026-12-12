@@ -14,7 +14,6 @@ import {
   UiItemSlotElementDefinition,
   MACHINE_ENTITY_NO_UPDATE_UI_TAG,
 } from "@/public_api/src";
-import { getMachineEntityBlockUniqueId } from "@/public_api/src/machine_data_internal";
 import { Block, Container, Entity, ItemStack, Player } from "@minecraft/server";
 import {
   getBlockUniqueId,
@@ -23,13 +22,11 @@ import {
   optionalMachineItemStackToItemStack,
   setMachineSlotItem,
 } from "../data";
-import {
-  getMachineIdFromEntityId,
-  InternalRegisteredMachine,
-} from "../machine_registry";
+import { InternalRegisteredMachine } from "../machine_registry";
 import {
   addUiViewer,
-  getUiContainer,
+  getMachineUiContainer,
+  isMachineUiValid,
   isUiElementInContainer,
   OpenMachineUi,
   openMachineUis,
@@ -173,21 +170,19 @@ function syncItemSlotToBlock(
  */
 export function showItemSlotChange(block: Block, slotId: string): void {
   const ui = openMachineUis.get(getBlockUniqueId(block));
-  if (!ui?.entity.isValid) return;
-  if (ui.entity.hasTag(MACHINE_ENTITY_NO_UPDATE_UI_TAG)) return;
-
-  const definition = InternalRegisteredMachine.getInternal(block.typeId);
-  if (!definition) return;
-
   // The block may have been replaced since the UI was opened, in which case the
   // open container belongs to a different machine and its slots don't
-  // correspond to this machine's elements.
-  if (ui.entity.typeId !== definition.entityTypeId) return;
+  // correspond to this machine's elements. isMachineUiValid covers that.
+  if (!ui || !isMachineUiValid(ui)) return;
+  if (ui.entity?.hasTag(MACHINE_ENTITY_NO_UPDATE_UI_TAG)) return;
+
+  const definition = InternalRegisteredMachine.getInternal(ui.machineId);
+  if (!definition) return;
 
   const element = definition.uiElements?.get(slotId);
   if (element?.type !== "itemSlot") return;
 
-  const inventory = getUiContainer(ui.entity);
+  const inventory = getMachineUiContainer(ui);
   if (!inventory) return;
   if (!isUiElementInContainer(element, inventory)) return;
 
@@ -211,31 +206,22 @@ export function showItemSlotChange(block: Block, slotId: string): void {
  * already shown in it as they are made (see {@link showItemSlotChange}), so
  * whatever is in a slot is what the machine put there plus whatever the player
  * did to it - which is exactly what the block should be storing.
- * @param viewers The players who have the UI open. See {@link UiViewers}.
  * @param init `true` for the first pass when the UI opens, which seeds the slots
  * from the block rather than reading them from the container.
  */
-export function updateItemSlots(
-  entity: Entity,
-  viewers: UiViewers,
-  init: boolean,
-): void {
-  if (entity.hasTag(MACHINE_ENTITY_NO_UPDATE_UI_TAG)) return;
-
-  const machineId = getMachineIdFromEntityId(entity.typeId);
-  if (!machineId) return;
-
-  const definition = InternalRegisteredMachine.forceGetInternal(machineId);
-  if (!definition.uiElements) return;
+export function updateItemSlots(ui: OpenMachineUi, init: boolean): void {
+  if (ui.entity?.hasTag(MACHINE_ENTITY_NO_UPDATE_UI_TAG)) return;
 
   // Unlike the redraw, a missing or unexpected block is not raised on here.
   // This also runs from the update interval and from the machine data IPC
   // listeners, where the chunk having unloaded is a normal condition rather
   // than a bug.
-  const block = entity.dimension.getBlock(entity.location);
-  if (block?.typeId !== definition.id) return;
+  if (!isMachineUiValid(ui)) return;
 
-  const inventory = getUiContainer(entity);
+  const definition = InternalRegisteredMachine.forceGetInternal(ui.machineId);
+  if (!definition.uiElements) return;
+
+  const inventory = getMachineUiContainer(ui);
   if (!inventory) return;
 
   for (const [id, options] of definition.uiElements) {
@@ -243,11 +229,11 @@ export function updateItemSlots(
     if (!isUiElementInContainer(options, inventory)) continue;
 
     if (init) {
-      pushItemSlotToContainer(block, inventory, id, options);
+      pushItemSlotToContainer(ui.block, inventory, id, options);
       continue;
     }
 
-    syncItemSlotToBlock(block, inventory, id, options, viewers);
+    syncItemSlotToBlock(ui.block, inventory, id, options, ui.viewers);
   }
 }
 
@@ -267,13 +253,13 @@ export function updateItemSlots(
  */
 export function flushItemSlotsFromContainer(block: Block): void {
   const ui = openMachineUis.get(getBlockUniqueId(block));
-  if (!ui?.entity.isValid || !pruneUiViewers(ui.viewers)) return;
+  if (!ui || !pruneUiViewers(ui.viewers)) return;
 
   // Identical to what an update tick does, so there is no separate pass here:
-  // running one early is exactly what "flush" means. updateItemSlots resolves
-  // the machine from the entity and checks the block still matches it, which
-  // also covers the block having been replaced since the UI was opened.
-  updateItemSlots(ui.entity, ui.viewers, false);
+  // running one early is exactly what "flush" means. updateItemSlots checks
+  // that the UI is still valid, which also covers the block having been
+  // replaced since the UI was opened.
+  updateItemSlots(ui, false);
 }
 
 /**
@@ -288,23 +274,39 @@ export function flushItemSlotsFromContainer(block: Block): void {
  * which is already seeded and may hold changes the block hasn't caught up with
  * yet. Seeding it again would overwrite those changes, so it is synced to the
  * block instead.
+ * @param block The machine block.
+ * @param machineId The machine the UI belongs to.
+ * @param entity The entity whose container is the UI, or `undefined` if the UI
+ * is the block's own container.
  * @returns The open UI, and whether this player is its first viewer.
  */
 export function openMachineUi(
-  entity: Entity,
+  block: Block,
+  machineId: string,
+  entity: Entity | undefined,
   player: Player,
 ): { ui: OpenMachineUi; isFirstViewer: boolean } {
-  const uid = getMachineEntityBlockUniqueId(entity);
+  const key = getBlockUniqueId(block);
 
-  const ui = openMachineUis.get(uid);
-  if (ui?.entity.id === entity.id && pruneUiViewers(ui.viewers)) {
+  const ui = openMachineUis.get(key);
+  if (
+    ui?.machineId === machineId &&
+    ui.entity?.id === entity?.id &&
+    pruneUiViewers(ui.viewers)
+  ) {
     addUiViewer(ui.viewers, player);
-    updateItemSlots(entity, ui.viewers, false);
+    updateItemSlots(ui, false);
     return { ui, isFirstViewer: false };
   }
 
-  const newUi: OpenMachineUi = { entity, viewers: [player] };
-  openMachineUis.set(uid, newUi);
-  updateItemSlots(entity, newUi.viewers, true);
+  const newUi: OpenMachineUi = {
+    key,
+    block,
+    machineId,
+    entity,
+    viewers: [player],
+  };
+  openMachineUis.set(key, newUi);
+  updateItemSlots(newUi, true);
   return { ui: newUi, isFirstViewer: true };
 }

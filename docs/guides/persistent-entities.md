@@ -4,7 +4,7 @@ title: Persistent Entities
 
 # Persistent Entities
 
-Every machine has an entity behind it, which is what its UI is really a container of. By default that entity is temporary: it is spawned when a player interacts with the block and can despawn after.
+Every machine with an entity UI has an entity behind it, which is what its UI is really a container of. By default that entity is temporary: it is spawned when a player interacts with the block and can despawn after.
 
 Set `description.persistentEntity` to `true` in your machine definition if your machine needs its entity to stay persistent. This changes two things:
 
@@ -12,6 +12,9 @@ Set `description.persistentEntity` to `true` in your machine definition if your 
 - Hitting the entity does not despawn it.
 
 The main reason to want this is direct access to the entity's container. An item slot element stores its contents as a {@link MachineItemStack}, which cannot hold everything an item can carry, so a machine that has to accept arbitrary items needs a persistent entity and its real container instead. See [Machine UI](machine-ui.md).
+
+> [!note]
+> A machine with a [block entity UI](block-entity-ui.md) has no entity, and doesn't need one for this: slots of its block's container that no element uses keep their items. See [Your Own Slots](block-entity-ui.md#your-own-slots).
 
 ## Cleaning Up
 

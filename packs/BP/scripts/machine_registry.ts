@@ -48,9 +48,13 @@ export class InternalRegisteredMachine extends RegisteredMachine {
     return this.data;
   }
 
+  /**
+   * @param entityId The machine entity's id, or `undefined` if the UI is the
+   * block's own container.
+   */
   invokeUpdateUiHandler(
     dimensionLocation: DimensionLocation,
-    entityId: string,
+    entityId: string | undefined,
   ): Promise<MachineUpdateUiHandlerRes> {
     if (!this.data.updateUiEvent) {
       raise("Trying to call the 'updateUi' handler but it is not defined.");
@@ -119,10 +123,12 @@ export class InternalRegisteredMachine extends RegisteredMachine {
    * Rejects if the callback takes longer than an IPC invoke's 20-tick timeout.
    * An add-on built against an API older than 0.13.0 answers straight away,
    * without waiting for its callback.
+   * @param entityId The machine entity's id, or `undefined` if the UI is the
+   * block's own container.
    */
   callOnButtonPressedEvent(
     blockLocation: DimensionLocation,
-    entityId: string,
+    entityId: string | undefined,
     playerId: string,
     buttonElementId: string,
   ): Promise<unknown> {
@@ -208,11 +214,42 @@ export function getMachineIdFromEntityId(entityId: string): string | undefined {
 /**
  * IPC listener that registers (or overrides) a machine. Invoked when a
  * dependent add-on calls the public registration API. Populates both the
- * machine registry and the entity-to-block lookup.
+ * machine registry and, for a machine whose UI is an entity's, the
+ * entity-to-block lookup.
  */
 export function registerMachineListener(payload: ipc.SerializableValue): null {
   const data = new InternalRegisteredMachine(payload as RegisteredMachineData);
+  // A machine whose UI is its block's own container has no entity to attach.
+  const hasEntity = data.uiContainer === "entity";
 
+  if (hasEntity) checkMachineEntityIsFree(data);
+
+  const existing = machineRegistry.get(data.id);
+  if (existing) {
+    logWarn(`Overrode machine '${data.id}'.`);
+    // If the override switched to a different entity id, or to no entity,
+    // drop the stale entityId -> machineId entry so getMachineIdFromEntityId
+    // doesn't keep resolving the now-unused entity to this machine.
+    if (
+      existing.uiContainer === "entity" &&
+      (!hasEntity || existing.entityTypeId !== data.entityTypeId)
+    ) {
+      machineEntityToBlockIdMap.delete(existing.entityTypeId);
+    }
+  }
+
+  machineRegistry.set(data.id, data);
+  if (hasEntity) machineEntityToBlockIdMap.set(data.entityTypeId, data.id);
+
+  return null;
+}
+
+/**
+ * Checks that no other machine or standalone UI already uses a machine's
+ * entity.
+ * @throws Throws a `PublicError` of type `RegistrationConflict` if one does.
+ */
+function checkMachineEntityIsFree(data: InternalRegisteredMachine): void {
   const entityExistingAttachment = machineEntityToBlockIdMap.get(
     data.entityTypeId,
   );
@@ -238,20 +275,4 @@ export function registerMachineListener(payload: ipc.SerializableValue): null {
       `Failed to register machine '${data.id}'. The entity '${data.entityTypeId}' is the entity of the standalone UI '${standaloneUi.id}'.`,
     );
   }
-
-  const existing = machineRegistry.get(data.id);
-  if (existing) {
-    logWarn(`Overrode machine '${data.id}'.`);
-    // If the override switched to a different entity id, drop the stale
-    // entityId -> machineId entry so getMachineIdFromEntityId doesn't keep
-    // resolving the now-unused entity to this machine.
-    if (existing.entityTypeId !== data.entityTypeId) {
-      machineEntityToBlockIdMap.delete(existing.entityTypeId);
-    }
-  }
-
-  machineRegistry.set(data.id, data);
-  machineEntityToBlockIdMap.set(data.entityTypeId, data.id);
-
-  return null;
 }

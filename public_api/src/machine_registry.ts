@@ -1,6 +1,8 @@
 import {
   MachineCallbackName,
   MachineDefinition,
+  MachineDefinitionDescription,
+  MachineUiContainer,
   UiElementDefinitions,
   UiElementIds,
 } from "./machine_registry_types.js";
@@ -69,6 +71,15 @@ export class RegisteredMachine {
    */
   get id(): string {
     return this.data.id;
+  }
+
+  /**
+   * @returns What holds this machine's UI: an entity, or its block's own
+   * container. See {@link MachineDefinitionDescription.uiContainer}.
+   * @beta
+   */
+  get uiContainer(): MachineUiContainer {
+    return this.data.uiContainer ?? "entity";
   }
 
   /**
@@ -204,13 +215,53 @@ export class RegisteredMachine {
 }
 
 /**
+ * Checks a machine definition's `uiContainer` against the rest of its
+ * description before it is registered.
+ * @param registering What is being registered, for the error, e.g. "machine
+ * 'example:pulverizer'".
+ * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidArgument} if `uiContainer` isn't valid, or if it is `"block"` and `ui` is missing or an entity option is set.
+ */
+function validateUiContainer(
+  description: MachineDefinitionDescription,
+  registering: string,
+): void {
+  // A definition from JavaScript can hold anything.
+  const uiContainer: string | undefined = description.uiContainer;
+  if (uiContainer === undefined || uiContainer === "entity") return;
+
+  if (uiContainer !== "block") {
+    raisePublic(
+      PublicErrorType.InvalidArgument,
+      `Failed to register ${registering}. Expected 'uiContainer' to be "entity" or "block" but got ${JSON.stringify(uiContainer)}.`,
+    );
+  }
+
+  if (!description.ui) {
+    raisePublic(
+      PublicErrorType.InvalidArgument,
+      `Failed to register ${registering}. Its 'uiContainer' is "block", which needs 'ui'.`,
+    );
+  }
+
+  const entityOptions = (
+    ["entityTypeId", "defaultEntityNameTag", "persistentEntity"] as const
+  ).filter((option) => description[option] !== undefined);
+  if (entityOptions.length) {
+    raisePublic(
+      PublicErrorType.InvalidArgument,
+      `Failed to register ${registering}. Its 'uiContainer' is "block", so it has no entity, but it sets ${entityOptions.map((option) => `'${option}'`).join(", ")}.`,
+    );
+  }
+}
+
+/**
  * Registers a machine. This function should be called in the `worldLoad` after event.
  * @beta
  * @template TElements The machine's UI element definitions, inferred from
  * `description.ui.elements`, so that TypeScript checks the element IDs used in
  * `updateUi` results and `onButtonPressed`. See {@link UiElementIds}.
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidState} if registration has been closed, or if this package has not been initialized (see {@link init}).
- * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidArgument} if `updateInterval` isn't a positive integer, or if a UI element is invalid: two elements use the same slot, a slot index or size isn't valid, or a custom progress indicator has no frames.
+ * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidArgument} if `updateInterval` isn't a positive integer, if a UI element is invalid (two elements use the same slot, a slot index or size isn't valid, or a custom progress indicator has no frames), or if `uiContainer` is `"block"` and `ui` is missing or an entity option (`entityTypeId`, `defaultEntityNameTag` or `persistentEntity`) is set.
  */
 export function registerMachine<
   TElements extends UiElementDefinitions = UiElementDefinitions,
@@ -225,6 +276,7 @@ export function registerMachine<
   }
 
   validateUiUpdateInterval(definition.description.updateInterval, registering);
+  validateUiContainer(definition.description, registering);
   if (definition.description.ui) {
     validateUiElements(
       definition.description.ui.elements,
@@ -353,6 +405,7 @@ export function registerMachine<
   const payload: RegisteredMachineData = {
     // definition
     id: definition.description.id,
+    uiContainer: definition.description.uiContainer,
     // The payload keeps the old name: it is a wire format.
     entityId: definition.description.entityTypeId,
     defaultEntityNameTag: definition.description.defaultEntityNameTag,

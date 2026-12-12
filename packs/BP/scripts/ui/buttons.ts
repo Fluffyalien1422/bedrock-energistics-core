@@ -48,7 +48,7 @@ interface DrawnButton {
 /**
  * What was last drawn into each button slot.
  *
- * key = UI entity id, then slot index
+ * key = UI key (see forgetDrawnButtons), then slot index
  */
 const drawnButtons = new Map<string, Map<number, DrawnButton>>();
 
@@ -136,11 +136,13 @@ function createButtonItem(
 }
 
 /**
- * Forgets what was drawn into an entity's button slots. Call this when its UI
- * opens or closes.
+ * Forgets what was drawn into a UI's button slots. Call this when the UI opens
+ * or closes.
+ * @param uiKey Identifies the UI: a standalone UI's entity id, or a machine
+ * UI's key (see OpenMachineUi).
  */
-export function forgetDrawnButtons(entityId: string): void {
-  drawnButtons.delete(entityId);
+export function forgetDrawnButtons(uiKey: string): void {
+  drawnButtons.delete(uiKey);
 }
 
 /**
@@ -165,12 +167,12 @@ function isDrawnButtonItem(item: ItemStack, drawnItem: ItemStack): boolean {
  */
 export function checkButtonPress(
   inventory: Container,
-  entityId: string,
+  uiKey: string,
   index: number,
   viewers: UiViewers,
   onPress: (presser: Player) => void,
 ): void {
-  const drawn = drawnButtons.get(entityId)?.get(index);
+  const drawn = drawnButtons.get(uiKey)?.get(index);
   if (!drawn) return;
 
   const current = inventory.getItem(index);
@@ -201,28 +203,28 @@ export function checkButtonPress(
  */
 export function handleButton(
   inventory: Container,
-  entityId: string,
+  uiKey: string,
   index: number,
   viewers: UiViewers,
   elementDescription: string,
   content: ButtonContent,
   onPress: (presser: Player) => void,
 ): void {
-  checkButtonPress(inventory, entityId, index, viewers, onPress);
+  checkButtonPress(inventory, uiKey, index, viewers, onPress);
 
   const requested = JSON.stringify(content);
 
-  let entityButtons = drawnButtons.get(entityId);
-  if (!entityButtons) {
-    entityButtons = new Map();
-    drawnButtons.set(entityId, entityButtons);
+  let uiButtons = drawnButtons.get(uiKey);
+  if (!uiButtons) {
+    uiButtons = new Map();
+    drawnButtons.set(uiKey, uiButtons);
   }
 
-  const drawn = entityButtons.get(index);
+  const drawn = uiButtons.get(index);
   if (drawn?.requested === requested) return;
 
   // With nothing drawn yet, the slot may have been empty while updateUi ran,
-  // as in a newly spawned entity's container, so a player could have put an
+  // as in a newly opened UI's container, so a player could have put an
   // item in it. Give that back rather than drawing over it.
   if (!drawn) {
     const current = inventory.getItem(index);
@@ -236,7 +238,7 @@ export function handleButton(
   // Read the slot back rather than trusting `item`, so press checks compare
   // like with like.
   const placed = inventory.getItem(index);
-  entityButtons.set(index, {
+  uiButtons.set(index, {
     requested,
     placed: itemSignature(placed),
     item: placed,

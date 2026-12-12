@@ -1,6 +1,7 @@
 ---
 title: Guides
 children:
+  - ./block-entity-ui.md
   - ./conduits.md
   - ./debug.md
   - ./getting-started.md
@@ -23,6 +24,7 @@ New here? Start with [Getting Started](getting-started.md), then [Using the API]
 
 ## Index
 
+- [Block Entity UIs](block-entity-ui.md)
 - [Conduits](conduits.md)
 - [Debugging](debug.md)
 - [Getting Started](getting-started.md)

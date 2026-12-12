@@ -43,6 +43,9 @@ See [Machine I/O](machine-io.md) for more information.
 
 In this guide, we will make a machine that simply generates a fixed amount of energy passively.
 
+> [!note]
+> This guide gives the machine an entity UI. With Minecraft 26.70 or later, a machine can use its block's own container as its UI instead: add a `minecraft:block_entity` component with a container to the block. See [Block Entity UIs](block-entity-ui.md).
+
 This is the full block JSON:
 
 ```json
@@ -95,6 +98,9 @@ This is the full block JSON:
 ```
 
 ### Creating the Entity
+
+> [!note]
+> A machine with a block entity UI doesn't need an entity, so skip this step if you're making one. See [Block Entity UIs](block-entity-ui.md).
 
 We need to create an entity for our machine UI. This entity will not be persistent, it will only be spawned on interact and will despawn soon after. Although, it is possible to create [persistent machine entities](persistent-entities.md).
 
@@ -227,6 +233,9 @@ Copy this into `RP/ui/example/passive_generator.json`:
 
 Machine screens are hooked up through vanilla's `small_chest_screen`. Copy this into `RP/ui/chest_screen.json`:
 
+> [!note]
+> A block entity UI opens vanilla's `data_driven_container_screen` instead, so it is hooked up in `RP/ui/data_driven_container_screen.json`, by the title of the block's container. See [Block Entity UIs](block-entity-ui.md#the-json-ui).
+
 ```json
 {
   "small_chest_screen": {
@@ -290,6 +299,9 @@ world.afterEvents.worldLoad.subscribe(() => {
       id: "example:passive_generator",
       // Optionally add `entityTypeId` if your entity ID is not the same as the block.
       //entityTypeId: "example:passive_generator_entity",
+      // For a block entity UI, use the block's own container instead of an
+      // entity. See the Block Entity UIs guide.
+      //uiContainer: "block",
       ui: {
         elements: {
           // Elements can be named whatever you want.

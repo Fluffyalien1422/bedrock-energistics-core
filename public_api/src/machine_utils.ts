@@ -18,6 +18,9 @@ import { findEntityAtBlockLocation } from "./misc_internal.js";
  * If this tag is on a machine entity, no UI updates will be triggered.
  * Only use if you know what you're doing.
  * @beta
+ * @remarks
+ * Only machines whose UI is an entity's have a machine entity to tag. See
+ * {@link MachineDefinitionDescription.uiContainer}.
  */
 export const MACHINE_ENTITY_NO_UPDATE_UI_TAG =
   "fluffyalien_energisticscore:no_update_ui";
@@ -79,7 +82,7 @@ export async function removeMachineData(
  * Destroys the machine at the specified location, removing all data, dropping items stored in the machine, and removing the block and entity.
  * @beta
  * @remarks
- * This will destroy the block and remove the machine entity. If you only want to remove data, use {@link removeMachineData} instead.
+ * This will destroy the block and remove the machine entity, if it has one. If you only want to remove data, use {@link removeMachineData} instead.
  * @param loc The machine block location.
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.NotFound} if there is no block at the given location.
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.NotRegistered} if the block is not registered as a machine.
@@ -96,6 +99,10 @@ export async function destroyMachine(loc: DimensionLocation): Promise<void> {
 /**
  * Gets the machine entity for the specified block, if it exists.
  * @beta
+ * @remarks
+ * A machine whose UI is its block's own container has no machine entity, so
+ * this returns `undefined` for it. See
+ * {@link MachineDefinitionDescription.uiContainer}.
  * @param block The machine.
  * @returns The machine entity, or `undefined` if it doesn't exist.
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.NotRegistered} if the machine does not exist in the registry.
@@ -105,6 +112,7 @@ export async function getMachineEntity(
   block: Block,
 ): Promise<Entity | undefined> {
   const definition = await RegisteredMachine.forceGet(block.typeId);
+  if (definition.uiContainer === "block") return undefined;
   return findEntityAtBlockLocation(block, definition.entityTypeId);
 }
 
@@ -114,6 +122,7 @@ export async function getMachineEntity(
  * @param block The machine.
  * @returns The new entity or the one that was already there.
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.NotRegistered} if the machine does not exist in the registry.
+ * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidArgument} if the machine's UI is its block's own container, so it has no entity. See {@link MachineDefinitionDescription.uiContainer}.
  * @throws Throws a {@link PublicError} of type {@link PublicErrorType.InvalidState} if this package has not been initialized (see {@link init}).
  */
 export async function spawnMachineEntity(block: Block): Promise<Entity> {
@@ -122,6 +131,12 @@ export async function spawnMachineEntity(block: Block): Promise<Entity> {
   // changed as well.
 
   const definition = await RegisteredMachine.forceGet(block.typeId);
+  if (definition.uiContainer === "block") {
+    raisePublic(
+      PublicErrorType.InvalidArgument,
+      `Failed to spawn the machine entity of '${block.typeId}'. Its UI is its block's own container ('uiContainer' is "block"), so it has no entity.`,
+    );
+  }
 
   const existingEntity = findEntityAtBlockLocation(
     block,

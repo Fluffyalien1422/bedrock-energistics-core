@@ -2,9 +2,11 @@
  * Machine block lifecycle: placing/breaking a machine block is what creates and
  * tears down its persistent state. A machine's state lives in three places -
  * scoreboards (storage amounts, see data.ts), block dynamic properties (item
- * slot contents), and an attached entity (the UI container). This file keeps
- * those in sync with the block and triggers network rebuilds when the world
- * topology changes.
+ * slot contents), and the UI container: the block's own, from a
+ * `minecraft:block_entity` component, for a machine registered with
+ * `uiContainer: "block"`, or else an attached entity's. This file keeps those
+ * in sync with the block and triggers network rebuilds when the world topology
+ * changes.
  */
 
 import {
@@ -16,12 +18,19 @@ import {
   world,
 } from "@minecraft/server";
 import {
+  getBlockUniqueId,
   getMachineSlotItemUnsafe,
   optionalMachineItemStackToItemStack,
   removeBlockFromScoreboards,
 } from "./data";
 import { MachineNetwork } from "./network";
 import { raise, raisePublic } from "./log";
+import { forgetBlockUiLeftOpen } from "./ui/block_ui_recovery";
+import {
+  didBlockContainerShowItemSlots,
+  hasBlockContainer,
+  warnUiContainerMismatchOnce,
+} from "./ui/open_uis";
 import { Vector3Utils } from "@minecraft/math";
 import {
   getBlockNetworkConnectionType,
@@ -79,11 +88,22 @@ export function destroyMachine(
       `Failed to destroy machine. Could not get network connection type for block '${destroyedPermutation.type.id}'.`,
     );
   }
-  dropItemsStoredInMachine(block, definition);
+  const usesBlockContainer = definition.uiContainer === "block";
+  const uid = getBlockUniqueId(block);
+  // While a UI that is the block's own container is open, that container
+  // shows the machine's items, and the game drops its contents with the block.
+  // Dropping the stored items as well would duplicate them.
+  if (!usesBlockContainer || !didBlockContainerShowItemSlots(uid)) {
+    dropItemsStoredInMachine(block, definition);
+  }
   removeMachineData(block, connectionType);
 
-  // Remove the machine's attached UI entity, if one is present at the block.
-  findEntityAtBlockLocation(block, definition.entityTypeId)?.remove();
+  if (usesBlockContainer) {
+    forgetBlockUiLeftOpen(uid);
+  } else {
+    // Remove the machine's attached UI entity, if one is present at the block.
+    findEntityAtBlockLocation(block, definition.entityTypeId)?.remove();
+  }
   if (newBlockType !== false) block.setType(newBlockType);
 }
 
@@ -146,7 +166,8 @@ export const machineNoInteractComponent: BlockCustomComponent = {
       e.block.typeId,
     );
     // Persistent-entity machines keep their UI entity alive at all times;
-    // spawn it up front rather than lazily on interaction.
+    // spawn it up front rather than lazily on interaction. (A machine whose UI
+    // is its block's own container can't be registered as one.)
     if (definition.persistentEntity) {
       spawnMachineEntity(e.block, definition);
     }
@@ -171,7 +192,15 @@ export const machineComponent: BlockCustomComponent = {
     );
     // Nothing to open if there's no UI; persistent-entity machines already have
     // their entity spawned in onPlace, so skip them too.
-    if (!definition.uiElements || definition.persistentEntity) {
+    if (!definition.uiElements || definition.persistentEntity) return;
+
+    // A machine whose UI is its block's own container opens that instead.
+    // Opening it doesn't fire this event, but using the block without opening
+    // it, such as while sneaking, can.
+    if (definition.uiContainer === "block") {
+      if (!hasBlockContainer(e.block)) {
+        warnUiContainerMismatchOnce(definition.id, false);
+      }
       return;
     }
 
