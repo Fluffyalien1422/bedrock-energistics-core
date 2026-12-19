@@ -203,7 +203,7 @@ Since a button has to be picked up to be pressed, draw it with `container_slot_b
 Besides `itemId` and `name`, a button's update options can set:
 
 - `lore`: lines shown under the name in the hover text. Lines can be `RawMessage`s, so they can be translated.
-- `amount`: the item's stack size.
+- `amount`: the item's stack size. Like a vanilla slot, a slot shows it as a count when it's more than one.
 
 A button can also show an item without the `fluffyalien_energisticscore:ui_item` tag, such as `minecraft:diamond`. It is shown as a copy the player can't keep: the copy gets a blank, marked last lore line, and Bedrock Energistics Core removes it if it ever leaves the container.
 

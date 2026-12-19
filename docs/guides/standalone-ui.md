@@ -129,7 +129,7 @@ A UI whose content only changes when a button is pressed can use a long interval
 ## Text and Icons
 
 - **Text:** use a `text` element, drawn with `container_slot_text`. See [Text](machine-ui.md#text) in the Machine UI guide. A button's tooltip can also be translated: its lore lines can be `RawMessage`s.
-- **Icons:** draw a button with `container_slot_nobg_noclick` to show an item the player can't click, or use a progress indicator with your own frames.
+- **Icons:** draw a button with `container_slot_nobg_noclick` to show an item the player can't click, or use a progress indicator with your own frames. An icon whose `amount` is more than one shows the count, like a vanilla slot.
 - **Real items:** a button can show any item, such as a quest reward with its count. An item without the `fluffyalien_energisticscore:ui_item` tag is shown as a copy with a blank, marked last lore line, and Bedrock Energistics Core removes such copies if they ever leave the container.
 - **Nothing:** `fluffyalien_energisticscore:ui_empty_slot`, the default button item, draws nothing and has a blank name, so a button showing it is blank.
 

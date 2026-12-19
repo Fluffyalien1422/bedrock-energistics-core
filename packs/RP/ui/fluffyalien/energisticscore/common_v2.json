@@ -165,7 +165,7 @@
   "container_slot_nobg@fluffyalien_energisticscore:common_v2.container_slot_custom": {
     "_doc": {
       "summary": "A container slot with no background.",
-      "remarks": "The player can take from and place into this slot. Use 'container_slot_nobg_noclick' for slots that only display information.",
+      "remarks": "The player can take from and place into this slot. Use 'container_slot_nobg_noclick' for slots that only display information. A stack of more than one item shows its count, like a vanilla slot.",
       "props": {
         "$index": "The index of the item in the 'container_items' collection. Defaults to 0."
       }
@@ -177,7 +177,7 @@
   "container_slot_nobg_nohover@fluffyalien_energisticscore:common_v2.container_slot_custom": {
     "_doc": {
       "summary": "A container slot with no background and no hover or click functionality.",
-      "remarks": "Use this for slots that display only an image with no tooltip. Hover text does not display, so progress indicator and storage bar labels are not shown.",
+      "remarks": "Use this for slots that display only an image with no tooltip. Hover text does not display, so progress indicator and storage bar labels are not shown. A stack of more than one item shows its count, like a vanilla slot.",
       "props": {
         "$index": "The index of the item in the 'container_items' collection. Defaults to 0."
       }
@@ -189,7 +189,7 @@
   "container_slot_nobg_noclick@fluffyalien_energisticscore:common_v2.container_slot_custom": {
     "_doc": {
       "summary": "A container slot with no background and no click functionality.",
-      "remarks": "Use this for slots that display information rather than hold items the player interacts with, such as storage bar segments and progress indicators. Hover text still displays, including progress indicator and storage bar labels.",
+      "remarks": "Use this for slots that display information rather than hold items the player interacts with, such as storage bar segments and progress indicators. Hover text still displays, including progress indicator and storage bar labels. A button given an amount of more than one shows it as a stack count, like a vanilla slot.",
       "props": {
         "$index": "The index of the item in the 'container_items' collection. Defaults to 0."
       }
@@ -203,13 +203,15 @@
       "summary": "A container item with no background. Used as the item ref for 'container_slot_nobg'.",
       "remarks": "This is a building block for 'container_slot_nobg'. You only need it directly when composing a custom container slot.",
       "props": {
-        "$button_ref": "The fully qualified name of the button panel to use. Defaults to 'fluffyalien_energisticscore:common_v2.container_item_button_nobg'."
+        "$button_ref": "The fully qualified name of the button panel to use. Defaults to 'fluffyalien_energisticscore:common_v2.container_item_button_nobg'.",
+        "$stack_count_required": "Whether a stack of more than one item shows its count. Defaults to true."
       }
     },
 
     "type": "input_panel",
 
     "$button_ref|default": "fluffyalien_energisticscore:common_v2.container_item_button_nobg",
+    "$stack_count_required|default": true,
 
     "size": [16, 16],
     "layer": 1,
@@ -220,6 +222,11 @@
     "tts_ignore_count": true,
 
     "controls": [
+      {
+        "stack_count_label@common.stack_count_label": {
+          "layer": 27
+        }
+      },
       {
         "item_renderer@common.item_renderer": {
           "size": [16, 16],
@@ -243,10 +250,15 @@
   "container_item_nobg_nohover": {
     "_doc": {
       "summary": "A container item with no background and no hover or click functionality. Used as the item ref for 'container_slot_nobg_nohover'.",
-      "remarks": "This is a building block for 'container_slot_nobg_nohover'. You only need it directly when composing a custom container slot."
+      "remarks": "This is a building block for 'container_slot_nobg_nohover'. You only need it directly when composing a custom container slot.",
+      "props": {
+        "$stack_count_required": "Whether a stack of more than one item shows its count. Defaults to true."
+      }
     },
 
     "type": "input_panel",
+
+    "$stack_count_required|default": true,
 
     "size": [16, 16],
     "layer": 1,
@@ -257,6 +269,11 @@
     "tts_ignore_count": true,
 
     "controls": [
+      {
+        "stack_count_label@common.stack_count_label": {
+          "layer": 27
+        }
+      },
       {
         "item_renderer@common.item_renderer": {
           "size": [16, 16],
