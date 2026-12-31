@@ -67,6 +67,23 @@ function itemSignature(item: ItemStack | undefined): string {
 }
 
 /**
+ * Whether a slot plainly still holds what was drawn. Much cheaper than
+ * comparing signatures, and true on nearly every check.
+ * @remarks
+ * False says nothing: the game never calls an item that doesn't stack
+ * stackable, even with its own copy.
+ */
+function isPlainlyUnchanged(
+  current: ItemStack | undefined,
+  drawnItem: ItemStack | undefined,
+): boolean {
+  if (!current || !drawnItem) return current === drawnItem;
+  return (
+    current.amount === drawnItem.amount && current.isStackableWith(drawnItem)
+  );
+}
+
+/**
  * Creates the item a button shows. Problems with the content (an unknown item,
  * lore the game rejects) log a warning and give the error item instead, as the
  * content comes from a dependent add-on.
@@ -176,9 +193,10 @@ export function checkButtonPress(
   if (!drawn) return;
 
   const current = inventory.getItem(index);
+  const drawnItem = drawn.item;
+  if (isPlainlyUnchanged(current, drawnItem)) return;
   if (itemSignature(current) === drawn.placed) return;
 
-  const drawnItem = drawn.item;
   inventory.setItem(index, drawnItem?.clone());
 
   const presser = reclaimUiSlotChange(

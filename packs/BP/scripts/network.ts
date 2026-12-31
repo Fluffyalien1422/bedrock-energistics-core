@@ -43,8 +43,52 @@ interface NetworkConsumer {
   definition: InternalRegisteredMachine;
 }
 
+/**
+ * What a network remembers about one of its machines.
+ */
+interface KnownConsumerPriority {
+  /** The block that was there when the tags were read. */
+  typeId: string;
+  /** Its allocation priority, or `undefined` if it isn't a consumer. */
+  priority: number | undefined;
+}
+
+/**
+ * Every tag BEC reads from a block starts with this.
+ */
+const TAG_PREFIX = "fluffyalien_energisticscore:";
+
 let totalNetworkCount = 0; // used to create a unique id
 const networks = new Map<number, MachineNetwork>();
+
+/**
+ * Reads a machine's allocation priority from its tags.
+ * @returns the highest priority if there are several, or 0 if there are none.
+ */
+function readPriorityTag(typeId: string, tags: string[]): number {
+  const priorities = tags
+    .filter((tag) => tag.startsWith("fluffyalien_energisticscore:priority."))
+    .map((tag) => {
+      const priority = Number(tag.split(".")[1]);
+
+      if (!Number.isInteger(priority)) {
+        logWarn(
+          `Priority tag '${tag}' on machine with id '${typeId}' is not a valid number. Defaulting to 0.`,
+        );
+        return 0;
+      }
+
+      return priority;
+    });
+
+  if (priorities.length > 1) {
+    logWarn(
+      `Found multiple priority tags on a machine ${typeId}, the highest priority will be used.`,
+    );
+  }
+
+  return priorities.length === 0 ? 0 : Math.max(...priorities);
+}
 
 /**
  * A network of machines that share a single I/O type (e.g. one energy network).
@@ -62,6 +106,14 @@ export class MachineNetwork extends DestroyableObject {
   private allocateJob: AsyncGenerator<void, void, void> | undefined;
   private sendQueue: SendQueueItem[] = [];
   private readonly intervalId: number;
+
+  /**
+   * key = machine UID. See {@link MachineNetwork.getConsumerPriority}.
+   */
+  private readonly consumerPriorities = new Map<
+    string,
+    KnownConsumerPriority
+  >();
 
   latestNetworkStats: NetworkStorageTypeData = {
     before: 0,
@@ -202,47 +254,8 @@ export class MachineNetwork extends DestroyableObject {
         networkStatListeners.push([machine, machineDef]);
       }
 
-      const tags = machine.getTags();
-
-      const allowsAny = tags.includes(
-        "fluffyalien_energisticscore:consumer.any",
-      );
-
-      // Is it a consumer?
-      const consumesType =
-        allowsAny ||
-        tags.includes(
-          `fluffyalien_energisticscore:consumer.type.${this.ioType.id}`,
-        ) ||
-        tags.includes(
-          `fluffyalien_energisticscore:consumer.category.${this.ioType.category}`,
-        );
-
-      if (consumesType) {
-        const priorityTags = tags
-          .filter((t) => t.startsWith("fluffyalien_energisticscore:priority."))
-          .map((t) => {
-            const number = Number(t.split(".")[1]);
-
-            if (!Number.isInteger(number)) {
-              logWarn(
-                `Priority tag '${t}' on machine with id '${machine.typeId}' is not a valid number. Defaulting to 0.`,
-              );
-              return 0;
-            }
-
-            return number;
-          });
-
-        if (priorityTags.length > 1) {
-          logWarn(
-            `Found multiple priority tags on a machine ${machine.typeId}, the highest priority will be used.`,
-          );
-        }
-
-        const priority =
-          priorityTags.length === 0 ? 0 : Math.max(...priorityTags);
-
+      const priority = this.getConsumerPriority(machineUid, machine);
+      if (priority !== undefined) {
         if (!consumers.has(priority)) {
           consumers.set(priority, []);
         }
@@ -283,6 +296,38 @@ export class MachineNetwork extends DestroyableObject {
         this.latestNetworkStats,
       );
     }
+  }
+
+  /**
+   * Whether a machine in this network consumes its I/O type, and with what
+   * priority.
+   * @remarks
+   * Both come from the machine's tags, which are only read once per network: a
+   * machine whose tags change has to update its networks, which replaces this
+   * one.
+   * @returns the machine's priority, or `undefined` if it isn't a consumer.
+   */
+  private getConsumerPriority(
+    machineUid: string,
+    machine: Block,
+  ): number | undefined {
+    const typeId = machine.typeId;
+    const known = this.consumerPriorities.get(machineUid);
+    if (known?.typeId === typeId) return known.priority;
+
+    const tags = machine.getTags();
+    const isConsumer =
+      tags.includes("fluffyalien_energisticscore:consumer.any") ||
+      tags.includes(
+        `fluffyalien_energisticscore:consumer.type.${this.ioType.id}`,
+      ) ||
+      tags.includes(
+        `fluffyalien_energisticscore:consumer.category.${this.ioType.category}`,
+      );
+
+    const priority = isConsumer ? readPriorityTag(typeId, tags) : undefined;
+    this.consumerPriorities.set(machineUid, { typeId, priority });
+    return priority;
   }
 
   /**
@@ -408,6 +453,17 @@ export class MachineNetwork extends DestroyableObject {
         ),
         0,
       );
+
+      // There is nothing to deliver to a full machine, or once the budget has
+      // run out. A 'receive' handler is still called, as it may be counting on
+      // it, and so is 'onStorageSet', which the write below triggers.
+      if (
+        amountToAllocate === 0 &&
+        !machineDef.hasCallback("receive") &&
+        !machineDef.hasCallback("onStorageSet")
+      ) {
+        continue;
+      }
 
       // The receive handler runs in the owning add-on over IPC. If it throws,
       // the IPC layer resolves the response to null, so coalesce back to {}
@@ -621,7 +677,12 @@ export class MachineNetwork extends DestroyableObject {
 
       if (isHandled) return;
 
-      const nextIsConduit = nextBlock.hasTag(
+      // Most neighbours are ordinary blocks. Without any of BEC's tags a block
+      // accepts nothing, so there's no need to build its capabilities.
+      const nextTags = nextBlock.getTags();
+      if (!nextTags.some((tag) => tag.startsWith(TAG_PREFIX))) return;
+
+      const nextIsConduit = nextTags.includes(
         "fluffyalien_energisticscore:conduit",
       );
 
