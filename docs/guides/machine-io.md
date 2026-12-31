@@ -41,7 +41,7 @@ By default, machines will also connect to adjacent machines with the same I/O ty
 
 ## Consumer
 
-In order for machine networks to allocate something to your machine, you need to define it using the `fluffyalien_energistics:consumer.` tag.
+In order for machine networks to allocate something to your machine, you need to define it using the `fluffyalien_energisticscore:consumer.` tag.
 
 **Syntax:** `fluffyalien_energisticscore:consumer.any | fluffyalien_energisticscore:consumer.{type|category}.XYZ`
 
@@ -49,6 +49,9 @@ For example, use the `fluffyalien_energisticscore:consumer.type.energy` tag to m
 
 > [!note]
 > Your machine must be connected to a network in the first place to have that network allocate storage types to it. For example, a machine that consumes `energy` must have both the `fluffyalien_energisticscore:io.type.energy` to connect to an `energy` network and `fluffyalien_energisticscore:consumer.type.energy` to tell that network to send `energy` to this machine.
+
+> [!note]
+> As with the I/O tags, remember to update the machine's networks if its consumer tags change. A network only reads them once, so it keeps using the old ones until then.
 
 ## Reading I/O From Script
 

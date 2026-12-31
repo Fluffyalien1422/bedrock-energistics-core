@@ -83,7 +83,7 @@ function readPriorityTag(typeId: string, tags: string[]): number {
 
   if (priorities.length > 1) {
     logWarn(
-      `Found multiple priority tags on a machine ${typeId}, the highest priority will be used.`,
+      `Found multiple priority tags on machine '${typeId}'. The highest priority will be used.`,
     );
   }
 
@@ -349,7 +349,6 @@ export class MachineNetwork extends DestroyableObject {
     let remainder = leftOverBudget % distributionData.queueItems.length;
 
     const type = this.ioType.id;
-    const typeCategory = this.ioType.category;
 
     for (const sendData of distributionData.queueItems) {
       const machine = sendData.block;
@@ -363,14 +362,9 @@ export class MachineNetwork extends DestroyableObject {
         continue;
       }
 
-      const consumesCategory = machine.hasTag(
-        `fluffyalien_energisticscore:consumer.category.${typeCategory}`,
-      );
-
       const isConsumer =
-        consumesCategory ||
-        machine.hasTag("fluffyalien_energisticscore:consumer.any") ||
-        machine.hasTag(`fluffyalien_energisticscore:consumer.type.${type}`);
+        this.getConsumerPriority(getBlockUniqueId(machine), machine) !==
+        undefined;
 
       let actualBudgetAllocation = allocation;
 
@@ -462,6 +456,7 @@ export class MachineNetwork extends DestroyableObject {
         !machineDef.hasCallback("receive") &&
         !machineDef.hasCallback("onStorageSet")
       ) {
+        yield;
         continue;
       }
 
